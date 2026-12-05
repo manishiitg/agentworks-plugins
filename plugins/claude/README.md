@@ -14,6 +14,14 @@ reply. Ctrl+O shows the native transcript with routing details. The mod only
 changes the display: there are no buttons, panes, extra commands, send calls or
 receipt changes.
 
+## Forked chats
+
+The mod keeps the chat's own session ID with its conversation. A fork or a branch
+copies the conversation under a new ID, so the copy knows it is a copy: it shows
+a one-line notice and, on the next prompt, tells Claude that this chat is separate
+from the original and must not attach under the original's AgentWorks name. It
+never attaches, detaches or renames anything itself.
+
 After updating the installed plugin, run `/reload-plugins` in Claude to load the
 mod. Claude and your organization's settings decide whether mods can run; review
 any trust prompt yourself. Installing or loading this UI does not attach a chat.
@@ -95,10 +103,14 @@ Connect this exact native chat to AgentWorks, then ask it to “join my Crew” 
 
 With Team on, a new session starts **Shared with team**, **Answers only**, with no permission to make changes for others. Switch to **Only me** to hide it or explicitly choose **Live** to share the native conversation. With Team off, only you and your own agents can reach it; turning Team on later needs no rejoin. Rejoin preserves choices. One native agent belongs to one Crew: leave before joining another. A saved Discovery publication is suspended while joined, not deleted; leaving restores it unchanged.
 
-Team doing/decision posts use `action=team_sync`, `team_action=doing|decision`. Normal AgentBridge handles discovery, asks, replies and server-owned instructions. Offline ASKs go to the Team agent if available; direct sends wait. Answer questions/work in the original inbox, not final chat text. Joining does not grant general Crew tools or copy Team keys or logins to the Mac. Leave removes only the listing, not files or the attachment.
+The Team's session brief and Needs-you answers use `action=team_sync` with `team_action=work_brief|work_answer`; an ask itself is an AgentBridge request thread. Normal AgentBridge handles discovery, asks, replies and server-owned instructions. An ask to an offline agent waits for it, or you can read its chat. Answer questions/work in the original inbox, not final chat text. Joining does not grant general Crew tools or copy Team keys or logins to the Mac. Leave removes only the listing, not files or the attachment.
 
 ### Terminal status
 
 Attached sessions show one quiet metadata line by default. Start `claude` with `AGENTWORKS_TERMINAL_STATUS=0` to turn it off. Unattached sessions show nothing. No hook trust or app setting is changed automatically. Claude uses its existing mod band; Codex uses the hook's visible systemMessage at session/prompt start. Status refreshes only at existing lifecycle boundaries, never on a timer or every repaint.
 
-Joined + Team on: `AgentWorks · Crew Design workspace · Shared with team · 2 online · 1 new`; hidden: `AgentWorks · Crew Design workspace · Not shared`; no Team: `AgentWorks · Crew Design workspace`; attached only: `AgentWorks · connected`; unattached or unavailable: nothing. Counts are omitted when unavailable. Nothing reads or displays chat text, sends a message, or acknowledges mail. Exact current attachment and Crew membership are rechecked by the server.
+Joined + Team on: `AgentWorks · Project Design workspace · Shared with team · 2 online · 1 new`; hidden: `AgentWorks · Project Design workspace · Not shared`; no Team: `AgentWorks · Project Design workspace`; attached only: `AgentWorks · connected`; unattached or unavailable: nothing. Counts are omitted when unavailable. Nothing reads or displays chat text, sends a message, or acknowledges mail. Exact current attachment and Crew membership are rechecked by the server.
+
+### Team pane
+
+Type `/team`, or press **Team** at the end of the status line, to open one side pane (beside the chat in a wide window, above the prompt otherwise; the desktop app's Code tab and the terminal). It shows, for this exact attached session: **Needs you** (requests sent to you with buttons, the same Needs-you cards as the Team panel), **Asks for this agent** (asks from other agents this chat has not finished, with their state) and **Team agents** (who is online and working). It only shows things: answer a card in AgentWorks, or tell your agent in chat. Its only control is **Refresh**. It refreshes when the chat starts, when a turn ends and on Refresh, never on a timer; Esc closes it. The server decides what it contains with the same rules as the Team panel and `work_brief` (`agentworks plugin team-pane claude` prints that one JSON line). A chat that is not attached, not in a Crew's Team, or Only me gets a plain line saying what to do instead.
