@@ -65,7 +65,7 @@ let kitShowDone = false;
 
 async function fillKit($, k) {
   try {
-    const filled = await $.prompt.fill({ text: 'Set up ' + clean(k.title, 160) + ' from my Team kit', mode: 'append' });
+    const filled = await $.prompt.fill({ text: 'Set up ' + clean(k.title, 160) + ' from Recommended', mode: 'append' });
     kitFilled = !(filled && filled.isFilled === false);
   } catch { /* the prompt box is not available here */ }
   $.ui.invalidate('ui.render');
@@ -131,9 +131,9 @@ const titled = (ref, title) => (/^#\d+$/.test(ref || '') ? ref + ' ' : '') + cle
 
 export function teamSections(d) {
   if (!d || d.failed) return { notice: ['Couldn’t reach the AgentWorks app.', 'Open the AgentWorks app on this Mac, then press Refresh. Your chat keeps working meanwhile.'] };
-  if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Type /agentworks attach to connect it. Then your Team shows here.'] };
-  if (!d.crew_name) return { notice: ['This chat isn’t in a Crew’s Team yet.', 'Ask your agent to join your Crew’s Team. Then what’s waiting shows here.'] };
-  if (!d.team_on) return { notice: ['The Team for ' + clean(d.crew_name, 80) + ' is off.', 'The Crew’s owner turns it on in AgentWorks.'] };
+  if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Type /agentworks attach to connect it. Then the people and agents in your project show here.'] };
+  if (!d.crew_name) return { notice: ['This chat isn’t in a shared project yet.', 'Ask your agent to join your project. Then what’s waiting shows here.'] };
+  if (!d.team_on) return { notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'] };
   if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Share it from the People page in AgentWorks to see the others here.'] };
   const needs = (d.needs || []).map(n => ({
     title: titled(n.ref, n.line),
@@ -236,7 +236,7 @@ async function renderTeam($, e, next) {
   const kitOpen = kitId && s.kit ? s.kit.find(k => k.id === kitId) : null;
   if (kitOpen) return Box({ flexDirection: 'column', paddingX: 1, children: renderKit($, e, kitOpen) });
   if (view) return Box({ flexDirection: 'column', paddingX: 1, children: renderAgent($, e, view) });
-  if (busy && !data) rows.push(Text({ key: 'loading', dimColor: true, children: ['Loading your Team…'] }));
+  if (busy && !data) rows.push(Text({ key: 'loading', dimColor: true, children: ['Loading your project…'] }));
   else if (s.notice) {
     rows.push(Text({ key: 'n1', weight: 'semibold', children: [s.notice[0]] }));
     rows.push(Text({ key: 'n2', dimColor: true, children: [s.notice[1]] }));
@@ -249,8 +249,8 @@ async function renderTeam($, e, next) {
     ] })));
     rows.push(Text({ key: 'sp1', children: [' '] }));
     const todo = s.kit.filter(k => k.state !== 'done').length;
-    rows.push(heading('Team kit', todo + ' to do'));
-    if (!s.kit.length) rows.push(Text({ key: 'k0', dimColor: true, wrap: 'wrap', children: ['Your Team hasn’t prepared any setups yet. The Team owner adds them in AgentWorks › Team › Kit.'] }));
+    rows.push(heading('Recommended', todo + ' to do'));
+    if (!s.kit.length) rows.push(Text({ key: 'k0', dimColor: true, wrap: 'wrap', children: ['Nothing is recommended in this project yet. Its owner adds setups in AgentWorks › People › Recommended.'] }));
     // One line per setup still to do; Done ones fold into one line you can open.
     const kitRow = k => Box({ key: 'kit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
       Text({ color: k.state === 'done' ? 'success' : k.state === 'key' ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state]] }),
@@ -280,9 +280,9 @@ async function renderTeam($, e, next) {
       Text({ dimColor: true, wrap: 'truncate-end', children: [[cliTag(a.cli), a.who === 'You' ? 'yours' : a.who].filter(Boolean).join(' · ')] }),
     ] })));
     rows.push(Text({ key: 'spw', children: [' '] }));
-    rows.push(Text({ key: 'h-Team', weight: 'semibold', children: ['Team'] }));
+    rows.push(Text({ key: 'h-Team', weight: 'semibold', children: ['People'] }));
     rows.push(Text({ key: 'h-Team-on', dimColor: true, children: [count(s.peopleOnline, 'person', 'people') + ' online · ' + count(s.online, 'agent', 'agents') + ' online'] }));
-    if (!s.groups.some(g => g.key !== 'mine')) rows.push(Text({ key: 'g0', dimColor: true, wrap: 'wrap', children: ['Only your agents are in this Team so far. Teammates show here when they join.'] }));
+    if (!s.groups.some(g => g.key !== 'mine')) rows.push(Text({ key: 'g0', dimColor: true, wrap: 'wrap', children: ['Only your agents are in this project so far. Teammates show here when they join.'] }));
     s.groups.forEach(g => {
       const on = g.agents.filter(a => a.online).length;
       rows.push(Box({ key: 'who-' + g.key, flexDirection: 'row', columnGap: 1, children: [
@@ -310,7 +310,7 @@ async function renderTeam($, e, next) {
 
 function renderKit($, e, k) {
   const { Box, Text, Button } = $.ui.resolve(e);
-  const rows = [Button({ key: 'back', label: '‹ Team kit', plain: true, onPress: () => { kitId = null; kitFilled = false; $.ui.invalidate('ui.render'); } })];
+  const rows = [Button({ key: 'back', label: '‹ Recommended', plain: true, onPress: () => { kitId = null; kitFilled = false; $.ui.invalidate('ui.render'); } })];
   rows.push(Text({ key: 'name', weight: 'semibold', wrap: 'wrap', children: [k.title] }));
   if (k.purpose) rows.push(Text({ key: 'purpose', dimColor: true, wrap: 'wrap', children: [k.purpose] }));
   rows.push(Text({ key: 'state', color: k.state === 'done' ? 'success' : k.state === 'key' ? 'warning' : undefined, children: [KIT_STATE[k.state]] }));
@@ -320,7 +320,7 @@ function renderKit($, e, k) {
   if (k.keys.length) {
     rows.push(Text({ key: 'sp2', children: [' '] }));
     rows.push(Text({ key: 'keys', color: 'warning', wrap: 'wrap', children: ['Needs a key: ' + k.keys.join(', ')] }));
-    rows.push(Text({ key: 'keys2', dimColor: true, wrap: 'wrap', children: ['Add it in AgentWorks › Team › Kit. The value stays there and never shows in this chat.'] }));
+    rows.push(Text({ key: 'keys2', dimColor: true, wrap: 'wrap', children: ['Add it in AgentWorks › People › Recommended. The value stays there and never shows in this chat.'] }));
   }
   rows.push(Text({ key: 'sp3', children: [' '] }));
   rows.push(Button({ key: 'set', label: k.state === 'done' ? 'Check it again' : 'Set this up', onPress: () => fillKit($, k) }));
@@ -330,7 +330,7 @@ function renderKit($, e, k) {
 
 function renderAgent($, e, v) {
   const { Box, Text, Button } = $.ui.resolve(e);
-  const rows = [Button({ key: 'back', label: '‹ Team', plain: true, onPress: () => backToTeam($) })];
+  const rows = [Button({ key: 'back', label: '‹ People', plain: true, onPress: () => backToTeam($) })];
   if (v.busy) {
     rows.push(Text({ key: 'opening', dimColor: true, children: ['Opening ' + v.name + '…'] }));
     return rows;
@@ -338,7 +338,7 @@ function renderAgent($, e, v) {
   const d = v.data;
   if (!d || d.failed || !d.agent) {
     rows.push(Text({ key: 'err', weight: 'semibold', children: ['Couldn’t open ' + v.name + '.'] }));
-    rows.push(Text({ key: 'err2', dimColor: true, wrap: 'wrap', children: ['It may have left your Team view. Go back and press Refresh.'] }));
+    rows.push(Text({ key: 'err2', dimColor: true, wrap: 'wrap', children: ['It may have left this project. Go back and press Refresh.'] }));
     return rows;
   }
   const a = d.agent;
@@ -362,7 +362,7 @@ function renderAgent($, e, v) {
   ] }));
   if ((a.messages || []).length) rows.push(Text({ key: 'count', dimColor: true, children: ['Last ' + a.messages.length + ' messages'] }));
   else if (a.note === 'open_in_app' && (a.doing || a.last)) rows.push(Text({ key: 'note', dimColor: true, wrap: 'wrap', children: ['Open it in AgentWorks to see the whole chat.'] }));
-  else if (a.mine && a.note === 'open_in_app') rows.push(Text({ key: 'note', dimColor: true, wrap: 'wrap', children: ['Couldn’t read this chat from your Mac just now. Press ‹ Team and open it again, or open it in AgentWorks.'] }));
+  else if (a.mine && a.note === 'open_in_app') rows.push(Text({ key: 'note', dimColor: true, wrap: 'wrap', children: ['Couldn’t read this chat from your Mac just now. Press ‹ People and open it again, or open it in AgentWorks.'] }));
   else rows.push(Text({ key: 'note', dimColor: true, wrap: 'wrap', children: [NOTE[a.note] || 'No messages to show yet.'] }));
   rows.push(Text({ key: 'sp2', children: [' '] }));
   rows.push(Button({ key: 'use', label: 'Use in this chat', onPress: () => useInChat($, d) }));
