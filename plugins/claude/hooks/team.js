@@ -134,7 +134,7 @@ export function teamSections(d) {
   if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Type /agentworks attach to connect it. Then your Team shows here.'] };
   if (!d.crew_name) return { notice: ['This chat isn’t in a Crew’s Team yet.', 'Ask your agent to join your Crew’s Team. Then what’s waiting shows here.'] };
   if (!d.team_on) return { notice: ['The Team for ' + clean(d.crew_name, 80) + ' is off.', 'The Crew’s owner turns it on in AgentWorks.'] };
-  if (!d.in_team) return { notice: ['This agent isn’t shared with the Team.', 'Share it from the Team page in AgentWorks to see the Team here.'] };
+  if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Share it from the People page in AgentWorks to see the others here.'] };
   const needs = (d.needs || []).map(n => ({
     title: titled(n.ref, n.line),
     meta: 'From ' + (n.mine ? 'your ' : n.person ? clean(n.person, 40) + '’s ' : '') + clean(n.agent, 60) + ' · ' + ago(n.at) + ' · answer in AgentWorks',
@@ -208,7 +208,7 @@ export function chatLines(text) {
 }
 
 const NOTE = {
-  not_live: 'This chat isn’t shared with the Team, so only its status shows here. Its owner can share it from the Team page in AgentWorks.',
+  not_live: 'This chat isn’t shared with everyone in this project, so only its status shows here. Its owner can share it from the People page in AgentWorks.',
   open_in_app: 'No chat to show: it isn’t shared with you, it’s empty, or its Mac is off. Open it in AgentWorks, or ask it from your chat.',
   unavailable: 'Couldn’t read this chat right now. Its Mac may be off; try again later.',
 };

@@ -18,7 +18,7 @@ receipt changes.
 
 A new chat joins your Team by itself once you are in one: started inside a Team's
 folder it joins that Team, anywhere else it joins your one Team (in several, Claude
-asks you once which one). Newly joined chats start with **Share with Team** on
+asks you once which one). Newly joined chats start with **Share with everyone here** on
 (teammates and their agents can ask it) and **Pairing** off (only you read the chat).
 Type `/agentworks share [on|off]` to toggle Team asking, `/agentworks pair [on|off]`
 to let teammates follow the chat live in AgentWorks, `/agentworks private` to keep
