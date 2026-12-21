@@ -84,7 +84,8 @@ let kitShowDone = false;
 
 async function fillKit($, k) {
   try {
-    const filled = await $.prompt.fill({ text: 'Set up ' + clean(k.title, 160) + ' from Recommended', mode: 'append' });
+    const text = clean(k.prompt, 320) || ('Set up ' + clean(k.title, 160) + ' from Recommended');
+    const filled = await $.prompt.fill({ text, mode: 'append' });
     kitFilled = !(filled && filled.isFilled === false);
   } catch { /* the prompt box is not available here */ }
   $.ui.invalidate('ui.render');
@@ -206,7 +207,9 @@ export function teamSections(d) {
   for (const g of groups) g.agents.sort((x, y) => Number(y.online) - Number(x.online));
   // Setups still to do first, Done ones after, each group in the app's order.
   const kit = (d.kit || []).map(k => ({
-    id: String(k.id || ''), title: clean(k.title, 160), purpose: clean(k.purpose, 200), state: KIT_STATE[k.state] ? k.state : 'none',
+    id: String(k.id || ''), kind: clean(k.kind, 32), title: clean(k.title, 160), purpose: clean(k.purpose, 200),
+    provenance: clean(k.provenance, 24), state: KIT_STATE[k.state] ? k.state : 'none',
+    action: clean(k.action, 24), prompt: clean(k.prompt, 320),
     steps: (k.steps || []).slice(0, 12).map(x => clean(x, 200)), done: Number(k.done) || 0, keys: (k.keys || []).slice(0, 12).map(x => clean(x, 80)),
   })).sort((x, y) => Number(x.state === 'done') - Number(y.state === 'done'));
   const online = groups.reduce((n, g) => n + g.agents.filter(a => a.online).length, 0);
@@ -225,9 +228,9 @@ function statusLine(a) {
   return a.online ? (a.activity === 'running' ? 'Working now' : 'Idle') : clean(a.offline_line, 80) || 'Offline';
 }
 
-const KIT_MARK = { none: '○', progress: '◐', done: '✓', key: '!' };
-const KIT_SHORT = { none: 'Not started', progress: 'In progress', key: 'Needs a key' };
-const KIT_STATE = { none: 'Not started', progress: 'In progress', done: 'Done', key: 'Needs a key you add in AgentWorks' };
+const KIT_MARK = { available: '●', none: '○', progress: '◐', done: '✓', key: '!' };
+const KIT_SHORT = { available: 'Ready', none: 'Not started', progress: 'In progress', key: 'Needs a key' };
+const KIT_STATE = { available: 'Ready to use here', none: 'Not started', progress: 'In progress', done: 'Done', key: 'Needs a key you add in AgentWorks' };
 
 // One Text per line: the desktop pane runs a block's newlines together. Markdown is read as
 // plain lines (table rows as "a · b", no separator rows or heading marks); an attachment path
@@ -405,16 +408,19 @@ function renderKit($, e, k) {
   rows.push(Text({ key: 'name', weight: 'semibold', wrap: 'wrap', children: [k.title] }));
   if (k.purpose) rows.push(Text({ key: 'purpose', dimColor: true, wrap: 'wrap', children: [k.purpose] }));
   rows.push(Text({ key: 'state', color: k.state === 'done' ? 'success' : k.state === 'key' ? 'warning' : undefined, children: [KIT_STATE[k.state]] }));
-  rows.push(Text({ key: 'sp', children: [' '] }));
-  rows.push(Text({ key: 'steps', weight: 'semibold', children: ['Steps' + (k.steps.length ? ' (' + Math.min(k.done, k.steps.length) + ' of ' + k.steps.length + ' checked)' : '')] }));
-  k.steps.forEach((x, i) => rows.push(Text({ key: 'step' + i, wrap: 'wrap', children: [(k.state === 'done' ? '✓ ' : '○ ') + x] })));
+  if (k.steps.length) {
+    rows.push(Text({ key: 'sp', children: [' '] }));
+    rows.push(Text({ key: 'steps', weight: 'semibold', children: ['Steps (' + Math.min(k.done, k.steps.length) + ' of ' + k.steps.length + ' checked)'] }));
+    k.steps.forEach((x, i) => rows.push(Text({ key: 'step' + i, wrap: 'wrap', children: [(k.state === 'done' ? '✓ ' : '○ ') + x] })));
+  }
   if (k.keys.length) {
     rows.push(Text({ key: 'sp2', children: [' '] }));
     rows.push(Text({ key: 'keys', color: 'warning', wrap: 'wrap', children: ['Needs a key: ' + k.keys.join(', ')] }));
     rows.push(Text({ key: 'keys2', dimColor: true, wrap: 'wrap', children: ['Add it in AgentWorks › People › Recommended. The value stays there and never shows in this chat.'] }));
   }
   rows.push(Text({ key: 'sp3', children: [' '] }));
-  rows.push(Button({ key: 'set', label: k.state === 'done' ? 'Check it again' : 'Set this up', onPress: () => fillKit($, k) }));
+  const btnLabel = k.action === 'use_here' ? 'Use here' : (k.state === 'done' ? 'Check it again' : 'Set up');
+  rows.push(Button({ key: 'set', label: btnLabel, onPress: () => fillKit($, k) }));
   rows.push(Text({ key: 'set2', dimColor: true, wrap: 'wrap', children: [kitFilled ? 'Added to your prompt box. Press Enter to send it.' : 'Puts a line in your prompt box. You press Enter.'] }));
   return rows;
 }
