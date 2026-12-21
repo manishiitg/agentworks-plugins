@@ -1,5 +1,6 @@
 import { expect, test } from 'claude-code/testing';
 import { compactStatus } from '../hooks/status.js';
+import { fillKit } from '../hooks/team.js';
 
 const at = new Date(Date.now() - 12 * 60000).toISOString();
 const PANE = JSON.stringify({
@@ -109,4 +110,28 @@ test('compactStatus strips Shared with everyone here and 0 new while preserving 
   expect(compactStatus('AgentWorks · Project Design workspace · Shared with everyone here · ⚠ overlap: auth.go (Alex)')).toBe('Design workspace · ⚠ overlap: auth.go (Alex)');
   expect(compactStatus('AgentWorks · Project Design workspace · Shared with team · 2 agents online · 1 new')).toBe('Design workspace · 2 agents online · 1 new');
   expect(compactStatus('AgentWorks · Project Design workspace · Not shared')).toBe('Design workspace · Not shared');
+});
+
+test('fillKit submits Recommended action via $.prompt.submit and falls back to $.prompt.fill on drop', async ($, on) => {
+  const submitted: string[] = [];
+  const filled: string[] = [];
+  let dropNext = '';
+  on('ui.invalidate', () => ({ value: undefined }));
+  on('prompt.submit', (_$, e: any) => {
+    submitted.push(e.text);
+    return { value: dropNext ? { drop: dropNext } : {} };
+  });
+  on('prompt.fill', (_$, e: any) => {
+    filled.push(e.text);
+    return { value: { isFilled: true } };
+  });
+
+  await fillKit($, { title: 'Zendesk', prompt: 'Use Zendesk from AgentWorks.' });
+  expect(submitted).toEqual(['Use Zendesk from AgentWorks.']);
+  expect(filled).toEqual([]);
+
+  dropNext = 'busy';
+  await fillKit($, { title: 'Deploy skill', prompt: 'Install deploy skill.' });
+  expect(submitted).toEqual(['Use Zendesk from AgentWorks.', 'Install deploy skill.']);
+  expect(filled).toEqual(['Install deploy skill.']);
 });

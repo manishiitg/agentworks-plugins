@@ -83,15 +83,17 @@ let kitFilled = false;
 let kitSubmitted = false;
 let kitShowDone = false;
 
-async function fillKit($, k) {
+export async function fillKit($, k) {
   const text = clean(k.prompt, 320) || ('Set up ' + clean(k.title, 160) + ' from Recommended');
   kitSubmitted = false;
   kitFilled = false;
-  // Submit directly if the host plugin runtime exposes $.prompt.send; otherwise fall back to $.prompt.fill.
-  if ($.prompt && typeof $.prompt.send === 'function') {
+  // Submit directly via $.prompt.submit({ text }) when available and accepted;
+  // fall back to $.prompt.fill if submit is unavailable, throws, or drops.
+  if ($.prompt && typeof $.prompt.submit === 'function') {
     try {
-      const sent = await $.prompt.send({ text });
-      if (!sent || sent.isSent !== false) {
+      const result = await $.prompt.submit({ text });
+      const drop = result && typeof result.drop === 'string' ? result.drop : '';
+      if (!drop) {
         kitSubmitted = true;
         $.ui.invalidate('ui.render');
         return;
