@@ -81,7 +81,42 @@ async function forkToMac($, d) {
 let kitId = null;
 let kitFilled = false;
 let kitSubmitted = false;
+let kitConnecting = false;
+let kitConnectNotice = '';
+let kitConnectError = '';
 let kitShowDone = false;
+
+function resetKitActionState() {
+  kitFilled = false;
+  kitSubmitted = false;
+  kitConnecting = false;
+  kitConnectNotice = '';
+  kitConnectError = '';
+}
+
+export async function connectApp($, k, crewId) {
+  if (!k || kitConnecting) return null;
+  kitConnecting = true;
+  kitConnectNotice = '';
+  kitConnectError = '';
+  $.ui.invalidate('ui.render');
+  const extra = crewId ? ['--connect', k.title, '--crew-id', crewId] : ['--connect', k.title];
+  const r = await readPane($, extra, 18000);
+  kitConnecting = false;
+  if (r && r.connected) {
+    kitConnectNotice = clean(r.message, 220) || (clean(k.title, 80) + ' is connected and ready.');
+    await refreshTeam($);
+    return r;
+  }
+  if (r && r.opened) {
+    kitConnectNotice = clean(r.message, 220) || ('Opened ' + clean(k.title, 80) + ' sign-in in your browser. Finish signing in, then press Refresh.');
+    $.ui.invalidate('ui.render');
+    return r;
+  }
+  kitConnectError = clean((r && r.error) || ('Couldn’t open ' + clean(k.title, 80) + ' sign-in directly.'), 220);
+  $.ui.invalidate('ui.render');
+  return r;
+}
 
 export async function fillKit($, k) {
   const text = clean(k.prompt, 320) || ('Set up ' + clean(k.title, 160) + ' from Recommended');
@@ -210,14 +245,15 @@ export function teamSections(d) {
     steps: (k.steps || []).slice(0, 12).map(x => clean(x, 200)), done: Number(k.done) || 0, keys: (k.keys || []).slice(0, 12).map(x => clean(x, 80)),
   })).sort((x, y) => Number(x.state === 'done') - Number(y.state === 'done'));
   const server = clean(d.server, 120);
+  const crewId = clean(d.crew_id, 120);
   const orgTeams = (d.org_teams || []).map(t => clean(t, 60)).filter(Boolean);
   const projects = (d.projects || []).map(p => ({
     id: String(p.id || ''), name: clean(p.name, 80), team: clean(p.team, 60),
     thisFolder: !!p.this_folder, needs: Number(p.needs) || 0, online: Number(p.online) || 0,
   })).filter(p => p.id || p.name);
-  if (!d.crew_name) return { orgView: true, server, orgTeams, projects, needs, aiTeammates, kit };
-  if (!d.team_on) return { server, notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates, kit };
-  if (!d.in_team) return { server, notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates, kit };
+  if (!d.crew_name) return { orgView: true, server, crewId, orgTeams, projects, needs, aiTeammates, kit };
+  if (!d.team_on) return { server, crewId, notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates, kit };
+  if (!d.in_team) return { server, crewId, notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates, kit };
   const asks = (d.asks || []).map(a => ({
     title: titled(a.ref, a.title),
     state: ASK_STATE[a.state] || 'Open',
@@ -248,7 +284,7 @@ export function teamSections(d) {
   const online = groups.reduce((n, g) => n + g.agents.filter(a => a.online).length, 0);
   // Working now across every Team member first; the groups below list the rest.
   const working = groups.flatMap(g => g.agents.filter(a => a.busy).map(a => ({ ...a, who: g.who })));
-  return { crew: clean(d.crew_name, 80), server, needs, asks, groups, online, peopleOnline, kit, working, aiTeammates };
+  return { crew: clean(d.crew_name, 80), crewId, server, needs, asks, groups, online, peopleOnline, kit, working, aiTeammates };
 }
 
 // A small mark per program, so a long list shows at a glance which agent runs on what.
@@ -333,7 +369,7 @@ async function renderTeam($, e, next) {
   const rows = [];
   const heading = (label, count, color) => Text({ key: 'h-' + label, weight: 'semibold', color, children: [label + (count === undefined ? '' : ' (' + count + ')')] });
   const kitOpen = kitId && s.kit ? s.kit.find(k => k.id === kitId) : null;
-  if (kitOpen) return Box({ flexDirection: 'column', paddingX: 1, children: renderKit($, e, kitOpen) });
+  if (kitOpen) return Box({ flexDirection: 'column', paddingX: 1, children: renderKit($, e, kitOpen, s.crewId) });
   if (view) return Box({ flexDirection: 'column', paddingX: 1, children: renderAgent($, e, view) });
   if (busy && !data) rows.push(Text({ key: 'loading', dimColor: true, children: ['Loading your project…'] }));
   else {
@@ -368,7 +404,7 @@ async function renderTeam($, e, next) {
         rows.push(heading('Recommended', todoOrg.length ? todoOrg.length + ' available' : s.kit.length));
         const orgKitRow = k => Box({ key: 'kit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
           Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
-          Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; kitFilled = false; kitSubmitted = false; $.ui.invalidate('ui.render'); } }),
+          Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; resetKitActionState(); $.ui.invalidate('ui.render'); } }),
           ...(kitRowTag(k) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })] : []),
         ] });
         todoOrg.forEach(k => rows.push(orgKitRow(k)));
@@ -411,7 +447,7 @@ async function renderTeam($, e, next) {
         rows.push(heading('Recommended', s.kit.length));
         s.kit.forEach(k => rows.push(Box({ key: 'nkit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
           Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
-          Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; kitFilled = false; kitSubmitted = false; $.ui.invalidate('ui.render'); } }),
+          Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; resetKitActionState(); $.ui.invalidate('ui.render'); } }),
           ...(kitRowTag(k) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })] : []),
         ] })));
       }
@@ -429,7 +465,7 @@ async function renderTeam($, e, next) {
     // One line per item still to do or ready; Done/Installed ones fold into one line you can open.
     const kitRow = k => Box({ key: 'kit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
       Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
-      Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; kitFilled = false; kitSubmitted = false; $.ui.invalidate('ui.render'); } }),
+      Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; resetKitActionState(); $.ui.invalidate('ui.render'); } }),
       ...(k.state === 'done' ? [] : [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })]),
     ] });
     s.kit.filter(k => k.state !== 'done').forEach(k => rows.push(kitRow(k)));
@@ -484,12 +520,12 @@ async function renderTeam($, e, next) {
   return Box({ flexDirection: 'column', paddingX: 1, children: rows });
 }
 
-function renderKit($, e, k) {
+function renderKit($, e, k, crewId) {
   const { Box, Text, Button } = $.ui.resolve(e);
-  const rows = [Button({ key: 'back', label: '‹ Recommended', plain: true, onPress: () => { kitId = null; kitFilled = false; $.ui.invalidate('ui.render'); } })];
+  const rows = [Button({ key: 'back', label: '‹ Recommended', plain: true, onPress: () => { kitId = null; resetKitActionState(); $.ui.invalidate('ui.render'); } })];
   rows.push(Text({ key: 'name', weight: 'semibold', wrap: 'wrap', children: [k.title] }));
   if (k.purpose) rows.push(Text({ key: 'purpose', dimColor: true, wrap: 'wrap', children: [k.purpose] }));
-  rows.push(Text({ key: 'state', color: k.state === 'done' ? 'success' : k.state === 'key' ? 'warning' : undefined, children: [KIT_STATE[k.state]] }));
+  rows.push(Text({ key: 'state', color: k.state === 'done' || k.state === 'available' ? 'success' : k.state === 'key' ? 'warning' : undefined, children: [KIT_STATE[k.state]] }));
   if (k.steps.length) {
     rows.push(Text({ key: 'sp', children: [' '] }));
     rows.push(Text({ key: 'steps', weight: 'semibold', children: ['Steps (' + Math.min(k.done, k.steps.length) + ' of ' + k.steps.length + ' checked)'] }));
@@ -501,8 +537,21 @@ function renderKit($, e, k) {
     rows.push(Text({ key: 'keys2', dimColor: true, wrap: 'wrap', children: ['Add it in AgentWorks › People › Recommended. The value stays there and never shows in this chat.'] }));
   }
   rows.push(Text({ key: 'sp3', children: [' '] }));
-  rows.push(Button({ key: 'set', label: kitActionLabel(k), onPress: () => fillKit($, k) }));
-  rows.push(Text({ key: 'set2', dimColor: true, wrap: 'wrap', children: [kitSubmitted ? 'Sent to your chat.' : kitFilled ? 'Added to your prompt box. Press Enter to send it.' : 'Sends this to your chat (or fills your prompt box if this host requires Enter).'] }));
+  const isDirectConnect = k.kind === 'connect_app' && k.state !== 'available';
+  if (isDirectConnect) {
+    rows.push(Button({ key: 'set', label: kitConnecting ? 'Opening sign-in…' : 'Connect', onPress: () => connectApp($, k, crewId) }));
+    if (kitConnectNotice) {
+      rows.push(Text({ key: 'set2', color: 'success', wrap: 'wrap', children: [kitConnectNotice] }));
+    } else if (kitConnectError) {
+      rows.push(Text({ key: 'set2', color: 'warning', wrap: 'wrap', children: [kitConnectError] }));
+      rows.push(Button({ key: 'set-fallback', label: 'Ask Claude to help connect', plain: true, onPress: () => fillKit($, k) }));
+    } else {
+      rows.push(Text({ key: 'set2', dimColor: true, wrap: 'wrap', children: ['Opens sign-in in your browser.'] }));
+    }
+  } else {
+    rows.push(Button({ key: 'set', label: kitActionLabel(k), onPress: () => fillKit($, k) }));
+    rows.push(Text({ key: 'set2', dimColor: true, wrap: 'wrap', children: [kitSubmitted ? 'Sent to your chat.' : kitFilled ? 'Added to your prompt box. Press Enter to send it.' : 'Sends this to your chat (or fills your prompt box if this host requires Enter).'] }));
+  }
   return rows;
 }
 

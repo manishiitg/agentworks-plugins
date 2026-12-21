@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing';
 import { compactStatus } from '../hooks/status.js';
-import { fillKit } from '../hooks/team.js';
+import { connectApp, fillKit } from '../hooks/team.js';
 
 const at = new Date(Date.now() - 12 * 60000).toISOString();
 const PANE = JSON.stringify({
@@ -134,4 +134,17 @@ test('fillKit submits Recommended action via $.prompt.submit and falls back to $
   await fillKit($, { title: 'Deploy skill', prompt: 'Install deploy skill.' });
   expect(submitted).toEqual(['Use Zendesk from AgentWorks.', 'Install deploy skill.']);
   expect(filled).toEqual(['Install deploy skill.']);
+});
+
+test('connectApp invokes agentworks plugin team-pane claude --connect for browser OAuth', async ($, on) => {
+  const calls: string[][] = [];
+  on('ui.invalidate', () => ({ value: undefined }));
+  on('process.run', (_$, e: any) => {
+    calls.push(e.argv || []);
+    return { value: { exitCode: 0, stdout: JSON.stringify({ opened: true, connected: false, name: 'Slack', auth_url: 'https://slack.com/oauth/v2/authorize' }) + '\n', stderr: '' } };
+  });
+
+  const res: any = await connectApp($, { title: 'Slack', kind: 'connect_app', state: 'none' }, 'proj-1');
+  expect(res.opened).toBe(true);
+  expect(calls[0]).toEqual(['agentworks', 'plugin', 'team-pane', 'claude', '--connect', 'Slack', '--crew-id', 'proj-1']);
 });
