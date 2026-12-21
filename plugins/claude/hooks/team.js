@@ -1,8 +1,7 @@
 // #3357 Team pane: what is waiting for this chat and who is around in its Team.
 // It only shows what the AgentWorks app returns for this exact attached session
-// (agentworks plugin team-pane); it never answers or sends anything. An agent opens
-// to its last messages when the server allows it; "Use in this chat" only fills the
-// prompt box, the person presses Enter.
+// (agentworks plugin team-pane); it never answers or sends anything. Pressing an agent or
+// an AI Teammate puts "Ask <name>: " in the prompt box; the person finishes it and presses Enter.
 // #3393 Team kit: the person's Team setups (state from the app); "Set this up" only fills the
 // prompt box, the agent does the setup with the Team setup tools after the person presses Enter.
 // Refreshes at session start, turn end and on Refresh, never on a timer.
@@ -12,12 +11,10 @@ let busy = false;
 let data = null; // the last JSON line, or { failed: true }
 let readAt = 0;
 let revision = 0;
-// One agent opened in the pane (its row, last messages when shared Live), or null for the list.
-let view = null; // { id, name, busy, data, used }
 let joiningId = '';
 // Joining a project is the pane's one action that changes sharing, so a press only counts on the screen it was drawn
 // for, and only once that screen has been still for a moment: a click that lands while the pane is switching views
-// (Back, Refresh, a new read) must not join whichever project row moved under the pointer (owner, 21 Dec).
+// (Refresh, a new read) must not join whichever project row moved under the pointer (owner, 21 Dec).
 const JOIN_SETTLE_MS = 800;
 let screenKey = '';
 let screenAt = 0;
@@ -63,27 +60,6 @@ async function readPane($, extra, timeoutMs) {
   return { failed: true };
 }
 
-async function openAgent($, a) {
-  const request = ++revision;
-  view = { id: a.id, name: a.name, row: a, busy: true, data: null, used: false };
-  $.ui.invalidate('ui.render');
-  const d = await readPane($, ['--agent', a.id]);
-  if (request !== revision || !view || view.id !== a.id) return;
-  view = { ...view, busy: false, data: d };
-  $.ui.invalidate('ui.render');
-}
-
-// Fork to my Mac: AgentWorks copies a teammate's agent to this person's own Mac (the server decides if it may).
-async function forkToMac($, d) {
-  if (!view || view.fork === 'working' || view.fork === 'done') return;
-  view = { ...view, fork: 'working', forkError: '' };
-  $.ui.invalidate('ui.render');
-  const r = await readPane($, ['--fork', d.agent.id], 50000);
-  if (!view) return;
-  view = { ...view, fork: r.forked ? 'done' : '', forkError: r.forked ? '' : clean(r.error, 240) || 'Couldn’t copy this agent.' };
-  $.ui.invalidate('ui.render');
-}
-
 // One Recommended item opened in the pane, or null.
 let kitId = null;
 let kitFilled = false;
@@ -91,8 +67,8 @@ let kitSubmitted = false;
 let kitConnecting = false;
 let kitConnectNotice = '';
 let kitConnectError = '';
-let kitFolds = { ready: false, steps: false, done: false, mine: false }; // Recommended and People folds, closed by default
-// A parent agent's workers, folded under it like the app's left menu; keyed by group and agent, closed by default.
+let kitSteps = false; // Recommended's Team setup steps fold, closed by default
+// People folds: each person's agents, your own agents and each parent's workers; keyed by group and agent, closed by default.
 const treeOpen = {};
 
 // Hide chip / Show chip (#9825): one choice for every chat on this Mac, saved by the CLI; the chip redraws at once.
@@ -196,34 +172,6 @@ export async function maybeAutoOpenOnNewOrg($) {
   } catch { /* quiet fallback */ }
 }
 
-function backToTeam($) {
-  view = null;
-  ++revision;
-  void refreshTeam($);
-}
-
-// Puts a short note or question about the opened agent in the prompt box; nothing is sent for the person.
-async function useInChat($, d, question) {
-  const a = d.agent;
-  let text = '';
-  if (a.kind === 'ai_teammate') {
-    const addr = a.address ? ' (' + clean(a.address, 120) + ')' : '';
-    text = 'Ask “' + clean(a.name, 60) + '”' + addr + (question ? ': ' + clean(question, 240) : ': ');
-  } else {
-    const who = a.mine ? 'my agent' : (a.person ? clean(a.person, 40) + '’s agent' : 'a teammate’s agent');
-    const said = (a.messages || []).slice(-3).map(m => (m.role === 'user' ? 'Asked: ' : 'Said: ') + clean(m.text, 240));
-    if (!said.length && a.doing) said.push('Working on: ' + clean(a.doing, 160));
-    if (!said.length && a.last) said.push('Last message: ' + clean(a.last, 240));
-    const last = said.join(' / ');
-    text = 'About “' + clean(a.name, 60) + '” (' + who + ', ' + statusLine(a) + ')' + (last ? ': ' + last : '') + ' ';
-  }
-  try {
-    const filled = await $.prompt.fill({ text, mode: 'append' });
-    if (view && filled && filled.isFilled !== false) view = { ...view, used: true };
-  } catch { /* the prompt box is not available here */ }
-  $.ui.invalidate('ui.render');
-}
-
 export async function openTeam($) {
   if (!open) {
     const shown = await $.ui.open({ id: PANE, title: 'AgentWorks People', closeOnEscape: true });
@@ -247,12 +195,10 @@ function ago(at) {
   return h < 24 ? h + ' h ago' : Math.round(h / 24) + ' d ago';
 }
 
-const ASK_STATE = { open: 'New', in_progress: 'In progress', blocked: 'Blocked', needs_you: 'Waiting on you', stalled: 'No reply yet' };
 const clean = (s, max = 200) => {
   const text = String(s || '').replace(/[\u0000-\u001f\u007f]+/g, ' ').trim();
   return text.length > max ? text.slice(0, max - 1) + '…' : text;
 };
-const titled = (ref, title) => (/^#\d+$/.test(ref || '') ? ref + ' ' : '') + clean(title);
 
 const ACCESS_LABEL = { collaborate: 'Collaborate', view: 'View', ask: 'Ask' };
 
@@ -262,29 +208,23 @@ function agentName(name) {
   return !n || n.startsWith('[AGENTWORKS') ? 'Chat' : n;
 }
 
-// Recommended in every pane view (owner, 21 Dec): only what is still to do is listed; ready-to-use items (keys,
-// Brain, connected apps), the project's Team setup steps and done items each fold into one line you can open.
+// Recommended is to-dos only (owner, 22 Dec): what is still to set up, then the project's Team setup steps folded into
+// one line. Ready-to-use and done items are not listed; keys have their own section.
 function kitRows($, rows, kit, Box, Text, Button, heading) {
   const todo = kit.filter(k => k.kind !== 'step' && k.state !== 'done' && k.state !== 'available');
-  const ready = kit.filter(k => k.kind !== 'step' && k.state === 'available');
   const steps = kit.filter(k => k.kind === 'step' && k.state !== 'done');
-  const done = kit.filter(k => k.state === 'done');
   rows.push(heading('Recommended', todo.length ? todo.length + ' to do' : undefined));
   const row = k => Box({ key: 'kit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
-    Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
+    Text({ color: (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
     Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; resetKitActionState(); $.ui.invalidate('ui.render'); } }),
-    ...(k.state !== 'done' && kitRowTag(k) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })] : []),
+    ...(kitRowTag(k) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })] : []),
   ] });
   todo.forEach(k => rows.push(row(k)));
   if (!todo.length) rows.push(Text({ key: 'kit-none', dimColor: true, children: ['Nothing to set up.'] }));
-  const fold = (name, items, label) => {
-    if (!items.length) return;
-    rows.push(Button({ key: 'kit-fold-' + name, label: (kitFolds[name] ? '▾ ' : '▸ ') + label, plain: true, onPress: () => { kitFolds[name] = !kitFolds[name]; $.ui.invalidate('ui.render'); } }));
-    if (kitFolds[name]) items.forEach(k => rows.push(row(k)));
-  };
-  fold('ready', ready, ready.length + ' ready to use');
-  fold('steps', steps, count(steps.length, 'Team setup step', 'Team setup steps'));
-  fold('done', done, done.length + ' done');
+  if (steps.length) {
+    rows.push(Button({ key: 'kit-fold-steps', label: (kitSteps ? '▾ ' : '▸ ') + count(steps.length, 'Team setup step', 'Team setup steps'), plain: true, onPress: () => { kitSteps = !kitSteps; $.ui.invalidate('ui.render'); } }));
+    if (kitSteps) steps.forEach(k => rows.push(row(k)));
+  }
 }
 
 export function teamSections(d) {
@@ -299,10 +239,6 @@ export function teamSections(d) {
   // The person's Slack Watchers (#9823): what each watches and whether it is on.
   const watchers = (d.watchers || []).map(w => ({ id: String(w.id || ''), name: clean(w.name, 80), where: clean(w.where, 80), project: clean(w.project, 60), on: !!w.on }))
     .filter(w => w.name);
-  const needs = (d.needs || []).map(n => ({
-    title: titled(n.ref, n.line),
-    meta: 'From ' + (n.mine ? 'your ' : n.person ? clean(n.person, 40) + '’s ' : '') + clean(n.agent, 60) + ' · ' + ago(n.at) + ' · answer in AgentWorks',
-  }));
   const allKit = (d.kit || []).map(k => ({
     id: String(k.id || ''), kind: clean(k.kind, 32), keyMode: clean(k.key_mode, 16),
     title: clean(k.title, 160), purpose: clean(k.purpose, 200),
@@ -311,25 +247,21 @@ export function teamSections(d) {
     localCopy: !!k.local_copy, localPath: clean(k.local_path, 240),
     steps: (k.steps || []).slice(0, 12).map(x => clean(x, 200)), done: Number(k.done) || 0, keys: (k.keys || []).slice(0, 12).map(x => clean(x, 80)),
   })).sort((x, y) => Number(x.state === 'done') - Number(y.state === 'done'));
-  // Org keys sit with Watchers above Recommended (owner, 21 Dec: keys and Watchers matter more than to-dos).
+  // Keys have their own section above Recommended (owner, 21 Dec: keys and Watchers matter more than to-dos).
   const keys = allKit.filter(k => k.kind === 'secret');
   const kit = allKit.filter(k => k.kind !== 'secret');
+  // Watchers come after the Slack login (owner, 22 Dec): the section shows once Slack is connected or a Watcher exists.
+  const slackReady = allKit.some(k => k.kind === 'connect_app' && /slack/i.test(k.title) && k.state === 'available');
   const server = clean(d.server, 120);
   const crewId = clean(d.crew_id, 120);
   const orgTeams = (d.org_teams || []).map(t => clean(t, 60)).filter(Boolean);
   const projects = (d.projects || []).map(p => ({
     id: String(p.id || ''), name: clean(p.name, 80), team: clean(p.team, 60),
-    thisFolder: !!p.this_folder, needs: Number(p.needs) || 0, online: Number(p.online) || 0,
+    thisFolder: !!p.this_folder, online: Number(p.online) || 0,
   })).filter(p => p.id || p.name);
-  if (!d.crew_name) return { orgView: true, server, crewId, orgTeams, projects, needs, aiTeammates, kit, keys, watchers };
-  if (!d.team_on) return { server, crewId, notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates, kit, keys, watchers };
-  if (!d.in_team) return { server, crewId, notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates, kit, keys, watchers };
-  const asks = (d.asks || []).map(a => ({
-    title: titled(a.ref, a.title),
-    state: ASK_STATE[a.state] || 'Open',
-    meta: (a.asked_by ? 'Asked by ' + clean(a.asked_by, 60) + ' · ' : '') + ago(a.at),
-    last: a.last ? clean(a.last, 160) : '',
-  }));
+  if (!d.crew_name) return { orgView: true, server, crewId, orgTeams, projects, aiTeammates, kit, keys, watchers, slackReady };
+  if (!d.team_on) return { server, crewId, notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates, kit, keys, watchers, slackReady };
+  if (!d.in_team) return { server, crewId, notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates, kit, keys, watchers, slackReady };
   // Grouped by Team member like the Team panel: you first, then teammates in order.
   const groups = [];
   const group = key => {
@@ -339,7 +271,7 @@ export function teamSections(d) {
   };
   for (const a of d.agents || []) {
     const g = group(a.mine ? 'mine' : 'p:' + (clean(a.person, 40) || 'Teammate'));
-    g.agents.push({ id: String(a.id || ''), name: agentName(a.name), online: !!a.online, busy: !!a.online && a.activity === 'running', line: statusLine(a),
+    g.agents.push({ id: String(a.id || ''), name: agentName(a.name), online: !!a.online, line: statusLine(a),
       cli: clean(a.cli, 40), model: clean(a.model, 60), purpose: clean(a.purpose, 300),
       icon: clean(a.icon, 8), ai: !!a.ai_teammate, parent: a.parent ? agentName(a.parent) : '', worker: !!a.worker });
   }
@@ -353,10 +285,10 @@ export function teamSections(d) {
   // Teammates first (active ones on top); your own agents last, folded into one line that opens as a tree.
   const rank = g => (g.key === 'mine' ? 2 : g.personOnline ? 0 : 1);
   groups.sort((x, y) => rank(x) - rank(y));
-  for (const g of groups) g.agents.sort((x, y) => Number(y.online) - Number(x.online));
-  // Working now across every Team member; the trees below still list each agent in its place.
-  const working = groups.flatMap(g => g.agents.filter(a => a.busy).map(a => ({ ...a, who: g.who })));
-  return { crew: clean(d.crew_name, 80), crewId, server, needs, asks, groups, peopleOnline, kit, keys, watchers, working, aiTeammates };
+  // Online first; chats still named automatically (a trailing 8-character ID) go last.
+  const autoNamed = a => Number(/-[0-9a-f]{8}$/i.test(a.name));
+  for (const g of groups) g.agents.sort((x, y) => autoNamed(x) - autoNamed(y) || Number(y.online) - Number(x.online));
+  return { crew: clean(d.crew_name, 80), crewId, server, groups, peopleOnline, kit, keys, watchers, slackReady, aiTeammates };
 }
 
 // agentTree nests each agent under the agent it was forked from (the parent's name, within the same person), as the
@@ -395,10 +327,17 @@ async function fillPrompt($, text) {
 }
 
 // A small mark per program, so a long list shows at a glance which agent runs on what.
-const CLI_MARK = { 'Claude Code': '✳', Codex: '◎', Cursor: '▲', Muse: '◆', Pi: 'π', Antigravity: '✦' };
+// Names match whatever case the app sends ("claude" and "Claude Code" are both Claude).
+const CLI_MARK = { claude: ['✳', 'Claude'], codex: ['◎', 'Codex'], cursor: ['▲', 'Cursor'], muse: ['◆', 'Muse'], pi: ['π', 'Pi'], antigravity: ['✦', 'Antigravity'] };
 export function cliTag(cli) {
-  return cli ? (CLI_MARK[cli] || '•') + ' ' + cli.replace(/ Code$/, '') : '';
+  const name = String(cli || '').trim().replace(/ code$/i, '');
+  if (!name) return '';
+  const known = CLI_MARK[name.toLowerCase()];
+  return known ? known[0] + ' ' + known[1] : '• ' + name;
 }
+
+// Pressing an agent or AI Teammate starts an ask in the prompt box; nothing is sent for the person.
+const askLine = name => 'Ask ' + name + ': ';
 
 function statusLine(a) {
   return a.online ? (a.activity === 'running' ? 'Working now' : 'Idle') : clean(a.offline_line, 80) || 'Offline';
@@ -432,35 +371,12 @@ function kitActionLabel(k) {
   return k.state === 'done' ? 'Check it again' : 'Set up';
 }
 
-// One Text per line: the desktop pane runs a block's newlines together. Markdown is read as
-// plain lines (table rows as "a · b", no separator rows or heading marks); an attachment path
-// shows as a short note.
-export function chatLines(text) {
-  const out = [];
-  for (let raw of String(text || '').split('\n')) {
-    let line = raw.trim();
-    if (!line || /^\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)*\|?$/.test(line)) continue;
-    if (/^📁 Files in context:/.test(line)) { out.push({ text: '📎 Attached a file', dim: true }); continue; }
-    if (line.startsWith('|') && line.endsWith('|')) line = line.slice(1, -1).split('|').map(c => c.trim()).filter(Boolean).join(' · ');
-    line = line.replace(/^#{1,6}\s+/, '').replace(/\*\*(.+?)\*\*/g, '$1').replace(/`([^`]+)`/g, '$1');
-    if (out.length < 40) out.push({ text: clean(line, 400) });
-  }
-  return out.length ? out : [{ text: '…' }];
-}
-
-const NOTE = {
-  not_live: 'This chat isn’t shared with everyone in this project, so only its status shows here. Its owner can share it from the People page in AgentWorks.',
-  open_in_app: 'No chat to show: it isn’t shared with you, it’s empty, or its Mac is off. Open it in AgentWorks, or ask it from your chat.',
-  ai_teammate: 'Online AI Teammate. Ask it from your chat here, or open it in AgentWorks.',
-  unavailable: 'Couldn’t read this chat right now. Its Mac may be off; try again later.',
-};
-
 // /agentworks is the one AgentWorks command (#9825, #9828), registered by this plugin: on its own (or /agentworks
 // team) it opens the side pane, and /agentworks chip off|on hides or shows the chip above the chat box in every chat on
 // this Mac (/agentworks chip alone switches it).
 export async function registerAgentworksCommand($) {
   try {
-    await $.command.register({ name: 'agentworks', description: 'Open the AgentWorks side pane: what needs you, AI Teammates, keys, Watchers and people. /agentworks chip off|on hides or shows the AgentWorks chip.', argumentHint: '[chip off|on]' });
+    await $.command.register({ name: 'agentworks', description: 'Open the AgentWorks side pane: AI Teammates, keys, Watchers, people and what to set up. /agentworks chip off|on hides or shows the AgentWorks chip.', argumentHint: '[chip off|on]' });
   } catch { /* a user skill named agentworks owns the name; the chip above the prompt still opens the pane */ }
 }
 
@@ -490,7 +406,6 @@ async function onAgentworksCommand($, e) {
 async function onPaneClose($, e, next) {
   if (e.id === PANE) {
     open = false;
-    view = null;
     kitId = null;
   }
   return next(e);
@@ -503,97 +418,98 @@ async function renderTeam($, e, next) {
   const rows = [];
   const heading = (label, count, color) => Text({ key: 'h-' + label, weight: 'semibold', color, children: [label + (count === undefined ? '' : ' (' + count + ')')] });
   const kitOpen = kitId ? [...(s.kit || []), ...(s.keys || [])].find(k => k.id === kitId) : null;
-  const drawn = [view ? 'agent:' + view.id : '', kitOpen ? 'kit:' + kitOpen.id : '', s.orgView ? 'org' : 'team', readAt].join('|');
+  const drawn = [kitOpen ? 'kit:' + kitOpen.id : '', s.orgView ? 'org' : 'team', readAt].join('|');
   if (drawn !== screenKey) {
     screenKey = drawn;
     screenAt = Date.now();
   }
   if (kitOpen) return Box({ flexDirection: 'column', paddingX: 1, children: renderKit($, e, kitOpen, s.crewId) });
-  if (view) return Box({ flexDirection: 'column', paddingX: 1, children: renderAgent($, e, view) });
   if (busy && !data) rows.push(Text({ key: 'loading', dimColor: true, children: ['Loading your project…'] }));
   else {
     const gap = key => rows.push(Text({ key: 'sp-' + key, children: [' '] }));
-    const needsRows = (key, always) => {
-      if (!s.needs.length && !always) return;
-      rows.push(heading('Needs you', s.needs.length, s.needs.length ? 'warning' : undefined));
-      if (!s.needs.length) rows.push(Text({ key: key + '0', dimColor: true, children: ['Nothing needs you.'] }));
-      s.needs.forEach((n, i) => rows.push(Box({ key: key + i, flexDirection: 'column', children: [
-        Text({ wrap: 'truncate-end', children: [n.title] }),
-        Text({ dimColor: true, wrap: 'truncate-end', children: [n.meta] }),
-      ] })));
-      gap(key);
-    };
+    const fold = (key, label) => Button({ key, label: (treeOpen[key] ? '▾ ' : '▸ ') + label, plain: true, onPress: () => { treeOpen[key] = !treeOpen[key]; $.ui.invalidate('ui.render'); } });
+    // Pressing a name starts an ask in the prompt box (owner, 22 Dec); there is no chat view in the pane.
+    const askButton = (key, name) => Button({ key, label: name + ' ›', plain: true, onPress: () => fillPrompt($, askLine(name)) });
     // AI Teammates with their own icon (#9823): they belong to the person's org/Teams, so they show before joining too.
     const aiRows = () => {
       if (!s.aiTeammates || !s.aiTeammates.length) return;
       rows.push(heading('AI Teammates', s.aiTeammates.length));
       s.aiTeammates.forEach((a, i) => rows.push(Box({ key: 'ai-' + i, flexDirection: 'row', columnGap: 1, children: [
-        Text({ color: a.online ? 'success' : undefined, dimColor: !a.online, children: [a.online ? '●' : '○'] }),
+        ...(a.online ? [] : [Text({ dimColor: true, children: ['○'] })]),
         Text({ children: [a.icon || AI_ICON] }),
-        a.id ? Button({ key: 'aiopen-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
+        askButton('ai-ask-' + i, a.name),
         Text({ dimColor: true, wrap: 'truncate-end', children: [[a.mine ? 'Yours' : a.person, a.access].filter(Boolean).join(' · ')] }),
       ] })));
       gap('ai');
     };
-    // Keys and Slack Watchers above Recommended (owner, 21 Dec): what the person uses every day, not setup to-dos.
-    const keysWatchersRows = () => {
-      const keys = s.keys || [];
-      const watchers = s.watchers || [];
-      rows.push(heading('Keys & Watchers'));
-      keys.forEach(k => rows.push(Box({ key: 'key-' + k.id, flexDirection: 'row', columnGap: 1, children: [
+    // Org keys: their own section, only when there are some.
+    const keysRows = () => {
+      if (!s.keys || !s.keys.length) return;
+      rows.push(heading('Keys', s.keys.length));
+      s.keys.forEach(k => rows.push(Box({ key: 'key-' + k.id, flexDirection: 'row', columnGap: 1, children: [
         Text({ children: ['🔑'] }),
         Button({ key: 'key-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; resetKitActionState(); $.ui.invalidate('ui.render'); } }),
         Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] }),
       ] })));
+      gap('keys');
+    };
+    // Slack Watchers come after the Slack login (owner, 22 Dec): hidden until Slack is connected or a Watcher exists.
+    const watcherRows = () => {
+      const watchers = s.watchers || [];
+      if (!s.slackReady && !watchers.length) return;
+      rows.push(heading('Watchers', watchers.length || undefined));
       watchers.forEach(w => rows.push(Box({ key: 'watch-' + w.id, flexDirection: 'row', columnGap: 1, children: [
         Text({ color: w.on ? 'success' : undefined, dimColor: !w.on, children: [w.on ? '●' : '○'] }),
         Text({ wrap: 'truncate-end', children: [w.name] }),
         Text({ dimColor: true, wrap: 'truncate-end', children: [[w.where !== w.name ? w.where : '', w.project, w.on ? '' : 'paused'].filter(Boolean).join(' · ')] }),
       ] })));
-      if (!watchers.length) rows.push(Text({ key: 'watch-none', dimColor: true, wrap: 'wrap', children: [keys.length ? 'No Slack Watchers yet.' : 'No keys or Slack Watchers yet.'] }));
-      rows.push(Button({ key: 'watch-new', label: '+ Watch a Slack channel', plain: true, onPress: () => fillPrompt($, WATCH_PROMPT) }));
-      gap('kw');
+      if (s.slackReady) rows.push(Button({ key: 'watch-new', label: '+ Watch a Slack channel', plain: true, onPress: () => fillPrompt($, WATCH_PROMPT) }));
+      gap('watch');
     };
-    // One agent line; a parent shows how many agents sit under it and opens them like the app's left menu.
+    // One agent line, nested like the app's left menu: a parent's fold arrow comes first, workers show as ↳.
+    // Only an offline agent gets a mark (○); online is the normal case.
     const agentRows = (g, node, depth) => {
       const a = node.agent;
-      const fold = g.key + '|' + (a.id || a.name);
+      const key = g.key + '|' + (a.id || a.name);
       const kids = node.children;
-      const tag = [cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line.replace(/ · Idle$/, '') : ''].filter(Boolean).join(' · ');
-      rows.push(Box({ key: 'agent-' + fold, flexDirection: 'row', columnGap: 1, children: [
-        ...(depth ? [Text({ dimColor: true, children: ['  '.repeat(depth - 1) + '↳'] })] : []),
-        Text({ color: a.online ? 'success' : undefined, dimColor: !a.online, children: [a.online ? '●' : '○'] }),
+      const under = kids.length ? (kids.every(k => k.agent.worker) ? count(kids.length, 'worker', 'workers') : count(kids.length, 'agent', 'agents') + ' under it') : '';
+      const tag = [cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line : '', under].filter(Boolean).join(' · ');
+      rows.push(Box({ key: 'agent-' + key, flexDirection: 'row', columnGap: 1, children: [
+        Text({ dimColor: true, children: ['  '.repeat(depth + 1) + (depth ? '↳' : '')] }),
+        ...(kids.length ? [Button({ key: 'tree-' + key, label: treeOpen['tree-' + key] ? '▾' : '▸', plain: true, onPress: () => { treeOpen['tree-' + key] = !treeOpen['tree-' + key]; $.ui.invalidate('ui.render'); } })] : []),
+        ...(a.online ? [] : [Text({ dimColor: true, children: ['○'] })]),
         ...(a.icon || a.ai ? [Text({ children: [a.icon || AI_ICON] })] : []),
-        a.id ? Button({ key: 'open-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
-        ...(kids.length ? [Button({ key: 'tree-' + fold, label: (treeOpen[fold] ? '▾ ' : '▸ ') + (kids.every(k => k.agent.worker) ? count(kids.length, 'worker', 'workers') : count(kids.length, 'agent', 'agents') + ' under it'), plain: true,
-          onPress: () => { treeOpen[fold] = !treeOpen[fold]; $.ui.invalidate('ui.render'); } })] : []),
-        // One line per agent: a status only when it says more than Idle. Two-line rows read as the status belonging to the next name.
+        askButton('ask-' + key, a.name),
         ...(tag ? [Text({ dimColor: true, wrap: 'truncate-end', children: [tag] })] : []),
       ] }));
-      if (treeOpen[fold]) kids.forEach(k => agentRows(g, k, Math.min(depth + 1, 4)));
+      if (treeOpen['tree-' + key]) kids.forEach(k => agentRows(g, k, Math.min(depth + 1, 4)));
     };
+    // People: one line per teammate and one for your own agents; each opens into its agent tree.
     const peopleRows = () => {
-      rows.push(Text({ key: 'h-Team', weight: 'semibold', children: ['People'] }));
+      rows.push(heading('People'));
       const teammates = s.groups.filter(g => g.key !== 'mine');
-      rows.push(Text({ key: 'h-Team-on', dimColor: true, children: [teammates.length ? count(s.peopleOnline, 'teammate', 'teammates') + ' online' : 'You’re the only person in this project so far.'] }));
+      if (!teammates.length) rows.push(Text({ key: 'h-People-none', dimColor: true, children: ['You’re the only person in this project so far.'] }));
       teammates.forEach(g => {
-        const on = g.agents.filter(a => a.online).length;
         rows.push(Box({ key: 'who-' + g.key, flexDirection: 'row', columnGap: 1, children: [
-          // A person's dot is the person (active now), separate from their agents' dots below.
           Text({ color: g.personOnline ? 'success' : undefined, dimColor: !g.personOnline, children: [g.personOnline ? '◉' : '◌'] }),
           Text({ weight: 'semibold', children: [g.who] }),
-          Text({ dimColor: true, wrap: 'truncate-end', children: [[g.personLine || (g.personOnline ? 'Active now' : 'Away'), g.agents.length ? on + ' of ' + count(g.agents.length, 'agent', 'agents') + ' online' : 'no shared agents'].join(' · ')] }),
+          Text({ dimColor: true, wrap: 'truncate-end', children: [g.personLine || (g.personOnline ? 'Active now' : 'Away')] }),
+          ...(g.agents.length ? [fold('who-' + g.key, count(g.agents.length, 'agent', 'agents'))] : []),
         ] }));
-        agentTree(g.agents).forEach(n => agentRows(g, n, 0));
+        if (treeOpen['who-' + g.key]) agentTree(g.agents).forEach(n => agentRows(g, n, 0));
       });
       const mine = s.groups.find(g => g.key === 'mine');
       if (mine) {
-        const on = mine.agents.filter(a => a.online).length;
-        // Your own agents are one line you can open, then nested like your own left menu.
-        rows.push(Button({ key: 'who-mine', label: (kitFolds.mine ? '▾ ' : '▸ ') + 'Your agents · ' + on + ' of ' + mine.agents.length + ' online', plain: true, onPress: () => { kitFolds.mine = !kitFolds.mine; $.ui.invalidate('ui.render'); } }));
-        if (kitFolds.mine) agentTree(mine.agents).forEach(n => agentRows(mine, n, 0));
+        rows.push(Box({ key: 'who-mine-row', flexDirection: 'row', columnGap: 1, children: [
+          Text({ weight: 'semibold', children: ['Your agents'] }),
+          fold('who-mine', String(mine.agents.length)),
+        ] }));
+        if (treeOpen['who-mine']) agentTree(mine.agents).forEach(n => agentRows(mine, n, 0));
       }
       gap('people');
+    };
+    const recommendedRows = () => {
+      if (s.kit && s.kit.length) kitRows($, rows, s.kit, Box, Text, Button, heading);
     };
     if (s.orgView) {
       rows.push(Text({ key: 'org-h', weight: 'semibold', wrap: 'wrap', children: [s.server ? 'Connected to ' + s.server : 'Connected to AgentWorks'] }));
@@ -601,11 +517,11 @@ async function renderTeam($, e, next) {
         rows.push(Text({ key: 'org-teams', dimColor: true, wrap: 'wrap', children: ['Teams: ' + s.orgTeams.join(', ')] }));
       }
       gap('org');
-      needsRows('oneed', false);
       aiRows();
-      keysWatchersRows();
+      keysRows();
+      watcherRows();
       if (s.kit && s.kit.length) {
-        kitRows($, rows, s.kit, Box, Text, Button, heading);
+        recommendedRows();
         gap('okit');
       }
       rows.push(heading('Join a project', s.projects && s.projects.length ? s.projects.length : undefined));
@@ -617,7 +533,6 @@ async function renderTeam($, e, next) {
           const meta = [
             p.thisFolder ? 'this folder' : '',
             p.team && p.team.toLowerCase() !== p.name.toLowerCase() ? p.team : '',
-            p.needs ? count(p.needs, 'need', 'needs') : '',
             p.online ? count(p.online, 'agent', 'agents') + ' online' : '',
           ].filter(Boolean).join(' · ');
           // The name is plain text; only the separate Join button joins, so reading or scrolling the list never does.
@@ -636,34 +551,19 @@ async function renderTeam($, e, next) {
       if (s.keys) {
         gap('notice');
         aiRows();
-        keysWatchersRows();
-        if (s.kit && s.kit.length) kitRows($, rows, s.kit, Box, Text, Button, heading);
+        keysRows();
+        watcherRows();
+        recommendedRows();
       }
     } else {
-      needsRows('need', true);
       aiRows();
-      keysWatchersRows();
+      keysRows();
+      watcherRows();
       peopleRows();
       if (!s.kit.length) {
         rows.push(heading('Recommended'));
         rows.push(Text({ key: 'k0', dimColor: true, wrap: 'wrap', children: ['Nothing is recommended in this project yet. Its owner adds setups in AgentWorks › People › Recommended.'] }));
-      } else kitRows($, rows, s.kit, Box, Text, Button, heading);
-      gap('k');
-      rows.push(heading('Asks for this agent', s.asks.length));
-      if (!s.asks.length) rows.push(Text({ key: 'a0', dimColor: true, children: ['No agent has asked this one for anything.'] }));
-      s.asks.forEach((a, i) => rows.push(Box({ key: 'ask' + i, flexDirection: 'column', children: [
-        Text({ wrap: 'truncate-end', children: [a.title + '  · ' + a.state] }),
-        Text({ dimColor: true, wrap: 'truncate-end', children: [a.meta] }),
-        ...(a.last ? [Text({ dimColor: true, italic: true, wrap: 'truncate-end', children: ['Last: ' + a.last] })] : []),
-      ] })));
-      gap('asks');
-      rows.push(heading('Working now', s.working.length, s.working.length ? 'success' : undefined));
-      if (!s.working.length) rows.push(Text({ key: 'w0', dimColor: true, children: ['No agent is working right now.'] }));
-      s.working.forEach((a, i) => rows.push(Box({ key: 'work-' + i, flexDirection: 'row', columnGap: 1, children: [
-        Text({ color: 'success', children: ['●'] }),
-        a.id ? Button({ key: 'wopen-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
-        Text({ dimColor: true, wrap: 'truncate-end', children: [[cliTag(a.cli), a.who === 'You' ? 'yours' : a.who].filter(Boolean).join(' · ')] }),
-      ] })));
+      } else recommendedRows();
     }
   }
   rows.push(Text({ key: 'sp3', children: [' '] }));
@@ -706,68 +606,6 @@ function renderKit($, e, k, crewId) {
   } else {
     rows.push(Button({ key: 'set', label: kitActionLabel(k), onPress: () => fillKit($, k) }));
     rows.push(Text({ key: 'set2', dimColor: true, wrap: 'wrap', children: [kitSubmitted ? 'Sent to your chat.' : kitFilled ? 'Added to your prompt box. Press Enter to send it.' : 'Sends this to your chat (or fills your prompt box if this host requires Enter).'] }));
-  }
-  return rows;
-}
-
-function renderAgent($, e, v) {
-  const { Box, Text, Button } = $.ui.resolve(e);
-  const rows = [Button({ key: 'back', label: '‹ People', plain: true, onPress: () => backToTeam($) })];
-  if (v.busy) {
-    rows.push(Text({ key: 'opening', dimColor: true, children: ['Opening ' + v.name + '…'] }));
-    return rows;
-  }
-  const d = v.data;
-  if (!d || d.failed || !d.agent) {
-    rows.push(Text({ key: 'err', weight: 'semibold', children: ['Couldn’t open ' + v.name + '.'] }));
-    rows.push(Text({ key: 'err2', dimColor: true, wrap: 'wrap', children: ['It may have left this project. Go back and press Refresh.'] }));
-    return rows;
-  }
-  const a = d.agent;
-  const r = v.row || {};
-  const isAITeammate = a.kind === 'ai_teammate';
-  const accessLabel = ACCESS_LABEL[a.access] || r.access || '';
-  rows.push(Text({ key: 'name', weight: 'semibold', children: [clean(a.name, 60)] }));
-  rows.push(Text({ key: 'meta', dimColor: true, wrap: 'wrap', children: [
-    isAITeammate
-      ? [a.mine ? 'Your AI Teammate' : (a.person ? clean(a.person, 40) + '’s AI Teammate' : 'AI Teammate'), accessLabel, a.project ? clean(a.project, 60) : ''].filter(Boolean).join(' · ')
-      : (a.mine ? 'Your agent' : (clean(a.person, 40) || 'Teammate') + '’s agent') + ' · ' + statusLine(a),
-  ] }));
-  if (r.cli) rows.push(Text({ key: 'cli', dimColor: true, wrap: 'wrap', children: ['Runs on ' + cliTag(r.cli) + (r.model ? ' · ' + r.model : '')] }));
-  const purpose = clean(a.purpose || r.purpose, 300);
-  if (purpose) rows.push(Text({ key: 'purpose', wrap: 'wrap', children: [purpose] }));
-  rows.push(Text({ key: 'sp', children: [' '] }));
-  const examples = (a.examples && a.examples.length ? a.examples : r.examples) || [];
-  if (isAITeammate && examples.length) {
-    rows.push(Text({ key: 'ex-h', weight: 'semibold', children: ['Suggested questions'] }));
-    examples.slice(0, 5).forEach((ex, i) => rows.push(Button({ key: 'ex-' + i, label: clean(ex, 160) + ' ›', plain: true, onPress: () => useInChat($, d, ex) })));
-    rows.push(Text({ key: 'sp-ex', children: [' '] }));
-  }
-  (a.messages || []).forEach((m, i) => rows.push(Box({ key: 'm' + i, flexDirection: 'column', marginBottom: 1, children: [
-    Text({ weight: m.role === 'user' ? undefined : 'semibold', dimColor: m.role === 'user', children: [m.role === 'user' ? (a.mine ? 'You' : 'Asked') : clean(a.name, 40)] }),
-    ...chatLines(m.text).map((line, j) => Text({ key: 'l' + j, wrap: 'wrap', dimColor: line.dim, children: [line.text] })),
-  ] })));
-  if (a.doing) rows.push(Box({ key: 'doing', flexDirection: 'column', children: [
-    Text({ dimColor: true, children: ['Working on'] }),
-    Text({ wrap: 'wrap', children: [clean(a.doing, 200)] }),
-  ] }));
-  if (a.last) rows.push(Box({ key: 'last', flexDirection: 'column', children: [
-    Text({ dimColor: true, children: ['Last message'] }),
-    Text({ wrap: 'wrap', children: [clean(a.last, 600)] }),
-  ] }));
-  if ((a.messages || []).length) rows.push(Text({ key: 'count', dimColor: true, children: ['Last ' + a.messages.length + ' messages'] }));
-  else if (a.note === 'open_in_app' && (a.doing || a.last)) rows.push(Text({ key: 'note', dimColor: true, wrap: 'wrap', children: ['Open it in AgentWorks to see the whole chat.'] }));
-  else if (a.mine && a.note === 'open_in_app') rows.push(Text({ key: 'note', dimColor: true, wrap: 'wrap', children: ['Couldn’t read this chat from your Mac just now. Press ‹ People and open it again, or open it in AgentWorks.'] }));
-  else rows.push(Text({ key: 'note', dimColor: true, wrap: 'wrap', children: [NOTE[a.note] || 'No messages to show yet.'] }));
-  rows.push(Text({ key: 'sp2', children: [' '] }));
-  rows.push(Button({ key: 'use', label: isAITeammate ? 'Ask in this chat' : 'Use in this chat', onPress: () => useInChat($, d) }));
-  rows.push(Text({ key: 'use2', dimColor: true, wrap: 'wrap', children: [v.used ? 'Added to your prompt box. Edit it or press Enter.' : (isAITeammate ? 'Puts an ask line in your prompt box. You press Enter.' : 'Puts a short note about this chat in your prompt box. You press Enter.')] }));
-  if (a.can_fork) {
-    rows.push(Text({ key: 'sp3', children: [' '] }));
-    rows.push(Button({ key: 'fork', label: v.fork === 'working' ? 'Starting the copy…' : v.fork === 'done' ? 'Copying to your Mac' : 'Fork to my Mac', onPress: () => forkToMac($, d) }));
-    if (v.fork === 'done') rows.push(Text({ key: 'fork2', color: 'success', wrap: 'wrap', children: ['Copy started. AgentWorks on your Mac shows its progress and adds the agent when it’s ready.'] }));
-    else if (v.forkError) rows.push(Text({ key: 'fork2', dimColor: true, wrap: 'wrap', children: [v.forkError] }));
-    else rows.push(Text({ key: 'fork2', dimColor: true, wrap: 'wrap', children: ['Copies this agent and its chat into your own AgentWorks on your Mac.'] }));
   }
   return rows;
 }
