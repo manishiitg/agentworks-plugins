@@ -68,6 +68,11 @@ test('Unjoined Team pane shows org Teams, AI Teammates, Needs you, and 1-click p
       { id: 'proj-1', name: 'ai-work', team: 'Engineering', this_folder: true, online: 2, needs: 1 },
       { id: 'proj-2', name: 'website', team: 'Product', online: 1 },
     ],
+    kit: [
+      { id: 'org_app:Zendesk', kind: 'connect_app', title: 'Zendesk', state: 'available', action: 'use_here' },
+      { id: 'secret:STRIPE_KEY', kind: 'secret', key_mode: 'masked', title: 'STRIPE_KEY', state: 'available', action: 'use_here' },
+      { id: 'brain:acme/handbook', kind: 'brain', title: 'acme/handbook', state: 'available', local_copy: true, action: 'use_here' },
+    ],
   });
   on('process.run', ($, e) => ({ value: { exitCode: 0, stdout: e.argv?.includes('team-pane') || JSON.stringify(e).includes('team-pane') ? UNJOINED + '\n' : '', stderr: '' } }));
   on('env.get', () => ({ value: '0' }));
@@ -88,6 +93,11 @@ test('Unjoined Team pane shows org Teams, AI Teammates, Needs you, and 1-click p
   expect(await pane.find({ type: 'Text', text: 'Yours · Collaborate' })).toBeDefined();
   expect(await pane.find({ type: 'Text', text: 'Needs you (1)' })).toBeDefined();
   expect(await pane.find({ type: 'Text', text: '#42 Approve staging release' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'Zendesk ›' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'STRIPE_KEY ›' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'masked' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'acme/handbook ›' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'Local copy' })).toBeDefined();
   expect(await pane.find({ type: 'Text', text: 'Connect to a project (2)' })).toBeDefined();
   expect(await pane.find({ type: 'Button', text: 'ai-work ›' })).toBeDefined();
   expect(await pane.find({ type: 'Button', text: 'website ›' })).toBeDefined();

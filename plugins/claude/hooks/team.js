@@ -77,18 +77,48 @@ async function forkToMac($, d) {
   $.ui.invalidate('ui.render');
 }
 
-// One Team kit setup opened in the pane, or null.
+// One Recommended item opened in the pane, or null.
 let kitId = null;
 let kitFilled = false;
+let kitSubmitted = false;
 let kitShowDone = false;
 
 async function fillKit($, k) {
+  const text = clean(k.prompt, 320) || ('Set up ' + clean(k.title, 160) + ' from Recommended');
+  kitSubmitted = false;
+  kitFilled = false;
+  // Submit directly if the host plugin runtime exposes $.prompt.send; otherwise fall back to $.prompt.fill.
+  if ($.prompt && typeof $.prompt.send === 'function') {
+    try {
+      const sent = await $.prompt.send({ text });
+      if (!sent || sent.isSent !== false) {
+        kitSubmitted = true;
+        $.ui.invalidate('ui.render');
+        return;
+      }
+    } catch { /* fall back to filling the prompt box */ }
+  }
   try {
-    const text = clean(k.prompt, 320) || ('Set up ' + clean(k.title, 160) + ' from Recommended');
     const filled = await $.prompt.fill({ text, mode: 'append' });
     kitFilled = !(filled && filled.isFilled === false);
   } catch { /* the prompt box is not available here */ }
   $.ui.invalidate('ui.render');
+}
+
+// Called once at session.start: if new Org/Recommended items appeared since last seen
+// (tracked by the CLI in native-pane-seen.json), open the side pane automatically once.
+export async function maybeAutoOpenOnNewOrg($) {
+  if (open) return;
+  try {
+    const d = await readPane($, [], 3000);
+    if (d && d.attached) {
+      data = d;
+      readAt = Date.now();
+      if (d.new_org_items) {
+        await openTeam($);
+      }
+    }
+  } catch { /* quiet fallback */ }
 }
 
 function backToTeam($) {
@@ -169,15 +199,23 @@ export function teamSections(d) {
     title: titled(n.ref, n.line),
     meta: 'From ' + (n.mine ? 'your ' : n.person ? clean(n.person, 40) + '’s ' : '') + clean(n.agent, 60) + ' · ' + ago(n.at) + ' · answer in AgentWorks',
   }));
+  const kit = (d.kit || []).map(k => ({
+    id: String(k.id || ''), kind: clean(k.kind, 32), keyMode: clean(k.key_mode, 16),
+    title: clean(k.title, 160), purpose: clean(k.purpose, 200),
+    provenance: clean(k.provenance, 24), state: KIT_STATE[k.state] ? k.state : 'none',
+    action: clean(k.action, 24), prompt: clean(k.prompt, 320),
+    localCopy: !!k.local_copy, localPath: clean(k.local_path, 240),
+    steps: (k.steps || []).slice(0, 12).map(x => clean(x, 200)), done: Number(k.done) || 0, keys: (k.keys || []).slice(0, 12).map(x => clean(x, 80)),
+  })).sort((x, y) => Number(x.state === 'done') - Number(y.state === 'done'));
   const server = clean(d.server, 120);
   const orgTeams = (d.org_teams || []).map(t => clean(t, 60)).filter(Boolean);
   const projects = (d.projects || []).map(p => ({
     id: String(p.id || ''), name: clean(p.name, 80), team: clean(p.team, 60),
     thisFolder: !!p.this_folder, needs: Number(p.needs) || 0, online: Number(p.online) || 0,
   })).filter(p => p.id || p.name);
-  if (!d.crew_name) return { orgView: true, server, orgTeams, projects, needs, aiTeammates };
-  if (!d.team_on) return { server, notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates };
-  if (!d.in_team) return { server, notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates };
+  if (!d.crew_name) return { orgView: true, server, orgTeams, projects, needs, aiTeammates, kit };
+  if (!d.team_on) return { server, notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates, kit };
+  if (!d.in_team) return { server, notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates, kit };
   const asks = (d.asks || []).map(a => ({
     title: titled(a.ref, a.title),
     state: ASK_STATE[a.state] || 'Open',
@@ -205,13 +243,6 @@ export function teamSections(d) {
   const rank = g => (g.key === 'mine' ? 0 : 1);
   groups.sort((x, y) => rank(x) - rank(y));
   for (const g of groups) g.agents.sort((x, y) => Number(y.online) - Number(x.online));
-  // Setups still to do first, Done ones after, each group in the app's order.
-  const kit = (d.kit || []).map(k => ({
-    id: String(k.id || ''), kind: clean(k.kind, 32), title: clean(k.title, 160), purpose: clean(k.purpose, 200),
-    provenance: clean(k.provenance, 24), state: KIT_STATE[k.state] ? k.state : 'none',
-    action: clean(k.action, 24), prompt: clean(k.prompt, 320),
-    steps: (k.steps || []).slice(0, 12).map(x => clean(x, 200)), done: Number(k.done) || 0, keys: (k.keys || []).slice(0, 12).map(x => clean(x, 80)),
-  })).sort((x, y) => Number(x.state === 'done') - Number(y.state === 'done'));
   const online = groups.reduce((n, g) => n + g.agents.filter(a => a.online).length, 0);
   // Working now across every Team member first; the groups below list the rest.
   const working = groups.flatMap(g => g.agents.filter(a => a.busy).map(a => ({ ...a, who: g.who })));
@@ -228,9 +259,33 @@ function statusLine(a) {
   return a.online ? (a.activity === 'running' ? 'Working now' : 'Idle') : clean(a.offline_line, 80) || 'Offline';
 }
 
-const KIT_MARK = { available: '●', none: '○', progress: '◐', done: '✓', key: '!' };
-const KIT_SHORT = { available: 'Ready', none: 'Not started', progress: 'In progress', key: 'Needs a key' };
-const KIT_STATE = { available: 'Ready to use here', none: 'Not started', progress: 'In progress', done: 'Done', key: 'Needs a key you add in AgentWorks' };
+const KIT_MARK = { available: '●', none: '○', progress: '◐', update: '↻', done: '✓', key: '!' };
+const KIT_SHORT = { available: 'Ready', none: 'Not started', progress: 'In progress', update: 'Update', done: 'Installed', key: 'Needs a key' };
+const KIT_STATE = { available: 'Ready to use here', none: 'Not started', progress: 'In progress', update: 'Update available', done: 'Done', key: 'Needs a key you add in AgentWorks' };
+
+function kitRowTag(k) {
+  if (k.kind === 'secret') return k.keyMode === 'masked' ? 'masked' : 'open';
+  if (k.kind === 'brain') return k.localCopy ? 'Local copy' : 'Brain tool';
+  if (k.kind === 'connect_app') return k.state === 'available' ? 'Ready' : 'Connect';
+  if (k.kind === 'vault_mcp' || k.kind === 'app') return 'Ready';
+  if (k.kind === 'skill' || k.kind === 'plugin') {
+    if (k.state === 'done') return 'Installed';
+    if (k.state === 'update') return 'Update';
+    return 'Install';
+  }
+  return KIT_SHORT[k.state] || '';
+}
+
+function kitActionLabel(k) {
+  if (k.kind === 'connect_app' && k.state !== 'available') return 'Connect';
+  if (k.kind === 'skill' || k.kind === 'plugin') {
+    if (k.state === 'done') return 'Re-check';
+    if (k.state === 'update') return 'Update';
+    return 'Install';
+  }
+  if (k.action === 'use_here') return 'Use here';
+  return k.state === 'done' ? 'Check it again' : 'Set up';
+}
 
 // One Text per line: the desktop pane runs a block's newlines together. Markdown is read as
 // plain lines (table rows as "a · b", no separator rows or heading marks); an attachment path
@@ -306,6 +361,22 @@ async function renderTeam($, e, next) {
         ] })));
         rows.push(Text({ key: 'sp-oneeds', children: [' '] }));
       }
+      if (s.kit && s.kit.length) {
+        const todoOrg = s.kit.filter(k => k.state !== 'done');
+        rows.push(heading('Recommended', todoOrg.length ? todoOrg.length + ' available' : s.kit.length));
+        const orgKitRow = k => Box({ key: 'kit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
+          Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
+          Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; kitFilled = false; kitSubmitted = false; $.ui.invalidate('ui.render'); } }),
+          ...(kitRowTag(k) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })] : []),
+        ] });
+        todoOrg.forEach(k => rows.push(orgKitRow(k)));
+        const doneOrg = s.kit.filter(k => k.state === 'done');
+        if (doneOrg.length) {
+          rows.push(Button({ key: 'kit-done', label: (kitShowDone ? '▾ ' : '▸ ') + doneOrg.length + ' installed', plain: true, onPress: () => { kitShowDone = !kitShowDone; $.ui.invalidate('ui.render'); } }));
+          if (kitShowDone) doneOrg.forEach(k => rows.push(orgKitRow(k)));
+        }
+        rows.push(Text({ key: 'sp-okit', children: [' '] }));
+      }
       rows.push(heading('Connect to a project', s.projects && s.projects.length ? s.projects.length : undefined));
       if (joinError) rows.push(Text({ key: 'join-err', color: 'warning', wrap: 'wrap', children: [joinError] }));
       if (s.projects && s.projects.length) {
@@ -333,6 +404,15 @@ async function renderTeam($, e, next) {
     } else if (s.notice) {
       rows.push(Text({ key: 'n1', weight: 'semibold', wrap: 'wrap', children: [s.notice[0]] }));
       rows.push(Text({ key: 'n2', dimColor: true, wrap: 'wrap', children: [s.notice[1]] }));
+      if (s.kit && s.kit.length) {
+        rows.push(Text({ key: 'sp-nkit', children: [' '] }));
+        rows.push(heading('Recommended', s.kit.length));
+        s.kit.forEach(k => rows.push(Box({ key: 'nkit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
+          Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
+          Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; kitFilled = false; kitSubmitted = false; $.ui.invalidate('ui.render'); } }),
+          ...(kitRowTag(k) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })] : []),
+        ] })));
+      }
     } else {
     rows.push(heading('Needs you', s.needs.length, s.needs.length ? 'warning' : undefined));
     if (!s.needs.length) rows.push(Text({ key: 'n0', dimColor: true, children: ['Nothing needs you.'] }));
@@ -344,11 +424,11 @@ async function renderTeam($, e, next) {
     const todo = s.kit.filter(k => k.state !== 'done').length;
     rows.push(heading('Recommended', todo + ' to do'));
     if (!s.kit.length) rows.push(Text({ key: 'k0', dimColor: true, wrap: 'wrap', children: ['Nothing is recommended in this project yet. Its owner adds setups in AgentWorks › People › Recommended.'] }));
-    // One line per setup still to do; Done ones fold into one line you can open.
+    // One line per item still to do or ready; Done/Installed ones fold into one line you can open.
     const kitRow = k => Box({ key: 'kit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
-      Text({ color: k.state === 'done' ? 'success' : k.state === 'key' ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state]] }),
-      Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; kitFilled = false; $.ui.invalidate('ui.render'); } }),
-      ...(k.state === 'done' ? [] : [Text({ dimColor: true, wrap: 'truncate-end', children: [KIT_SHORT[k.state]] })]),
+      Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
+      Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; kitFilled = false; kitSubmitted = false; $.ui.invalidate('ui.render'); } }),
+      ...(k.state === 'done' ? [] : [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })]),
     ] });
     s.kit.filter(k => k.state !== 'done').forEach(k => rows.push(kitRow(k)));
     const doneKit = s.kit.filter(k => k.state === 'done');
@@ -419,9 +499,8 @@ function renderKit($, e, k) {
     rows.push(Text({ key: 'keys2', dimColor: true, wrap: 'wrap', children: ['Add it in AgentWorks › People › Recommended. The value stays there and never shows in this chat.'] }));
   }
   rows.push(Text({ key: 'sp3', children: [' '] }));
-  const btnLabel = k.action === 'use_here' ? 'Use here' : (k.state === 'done' ? 'Check it again' : 'Set up');
-  rows.push(Button({ key: 'set', label: btnLabel, onPress: () => fillKit($, k) }));
-  rows.push(Text({ key: 'set2', dimColor: true, wrap: 'wrap', children: [kitFilled ? 'Added to your prompt box. Press Enter to send it.' : 'Puts a line in your prompt box. You press Enter.'] }));
+  rows.push(Button({ key: 'set', label: kitActionLabel(k), onPress: () => fillKit($, k) }));
+  rows.push(Text({ key: 'set2', dimColor: true, wrap: 'wrap', children: [kitSubmitted ? 'Sent to your chat.' : kitFilled ? 'Added to your prompt box. Press Enter to send it.' : 'Sends this to your chat (or fills your prompt box if this host requires Enter).'] }));
   return rows;
 }
 

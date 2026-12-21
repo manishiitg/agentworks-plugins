@@ -1,4 +1,4 @@
-import { openTeam, refreshTeam, registerTeamCommand } from './team.js';
+import { maybeAutoOpenOnNewOrg, openTeam, refreshTeam, registerTeamCommand } from './team.js';
 import { checkFork } from './fork.js';
 import { ensureWakeWatcher, retryPendingWakes, stopWakeWatcher } from './wake.js';
 
@@ -29,6 +29,9 @@ async function onSessionStart($, e, next) {
   if (e.agentId === undefined) {
     await readStatus($);
     await ensureWakeWatcher($);
+    if (await $.env.get('AGENTWORKS_TERMINAL_STATUS') !== '0') {
+      await maybeAutoOpenOnNewOrg($);
+    }
   }
   return next(e);
 }
