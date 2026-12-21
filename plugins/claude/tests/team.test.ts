@@ -57,6 +57,7 @@ test('Team pane shows needs, asks and agents grouped by person, without answer c
 test('Unjoined Team pane shows org Teams, AI Teammates, Needs you, and 1-click project connect', async ($, on) => {
   const UNJOINED = JSON.stringify({
     attached: true,
+    server: 'agents.example.com',
     org_teams: ['Engineering', 'Product'],
     ai_teammates: [
       { id: 'ai:p-1:deploy', name: 'Deploy Helper', person: 'Alice', project: 'Release Space', access: 'ask', online: true },
@@ -80,7 +81,7 @@ test('Unjoined Team pane shows org Teams, AI Teammates, Needs you, and 1-click p
   await $.command.run({ command: 'team', args: '' });
   const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface: 'desktop',
     props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
-  expect(await pane.find({ type: 'Text', text: 'Connected to AgentWorks' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'Connected to agents.example.com' })).toBeDefined();
   expect(await pane.find({ type: 'Text', text: 'Teams: Engineering, Product' })).toBeDefined();
   expect(await pane.find({ type: 'Text', text: 'AI Teammates (2)' })).toBeDefined();
   expect(await pane.find({ type: 'Button', text: 'Deploy Helper ›' })).toBeDefined();

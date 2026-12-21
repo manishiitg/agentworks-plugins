@@ -168,14 +168,15 @@ export function teamSections(d) {
     title: titled(n.ref, n.line),
     meta: 'From ' + (n.mine ? 'your ' : n.person ? clean(n.person, 40) + '’s ' : '') + clean(n.agent, 60) + ' · ' + ago(n.at) + ' · answer in AgentWorks',
   }));
+  const server = clean(d.server, 120);
   const orgTeams = (d.org_teams || []).map(t => clean(t, 60)).filter(Boolean);
   const projects = (d.projects || []).map(p => ({
     id: String(p.id || ''), name: clean(p.name, 80), team: clean(p.team, 60),
     thisFolder: !!p.this_folder, needs: Number(p.needs) || 0, online: Number(p.online) || 0,
   })).filter(p => p.id || p.name);
-  if (!d.crew_name) return { orgView: true, orgTeams, projects, needs, aiTeammates };
-  if (!d.team_on) return { notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates };
-  if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates };
+  if (!d.crew_name) return { orgView: true, server, orgTeams, projects, needs, aiTeammates };
+  if (!d.team_on) return { server, notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates };
+  if (!d.in_team) return { server, notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates };
   const asks = (d.asks || []).map(a => ({
     title: titled(a.ref, a.title),
     state: ASK_STATE[a.state] || 'Open',
@@ -211,7 +212,7 @@ export function teamSections(d) {
   const online = groups.reduce((n, g) => n + g.agents.filter(a => a.online).length, 0);
   // Working now across every Team member first; the groups below list the rest.
   const working = groups.flatMap(g => g.agents.filter(a => a.busy).map(a => ({ ...a, who: g.who })));
-  return { crew: clean(d.crew_name, 80), needs, asks, groups, online, peopleOnline, kit, working, aiTeammates };
+  return { crew: clean(d.crew_name, 80), server, needs, asks, groups, online, peopleOnline, kit, working, aiTeammates };
 }
 
 // A small mark per program, so a long list shows at a glance which agent runs on what.
@@ -278,7 +279,7 @@ async function renderTeam($, e, next) {
   else {
     // AI Teammates first (#9576, #9755): they belong to the person's org/Teams, so they show even before joining a project.
     if (s.orgView) {
-      rows.push(Text({ key: 'org-h', weight: 'semibold', wrap: 'wrap', children: ['Connected to AgentWorks'] }));
+      rows.push(Text({ key: 'org-h', weight: 'semibold', wrap: 'wrap', children: [s.server ? 'Connected to ' + s.server : 'Connected to AgentWorks'] }));
       if (s.orgTeams && s.orgTeams.length) {
         rows.push(Text({ key: 'org-teams', dimColor: true, wrap: 'wrap', children: ['Teams: ' + s.orgTeams.join(', ')] }));
       }
@@ -393,7 +394,7 @@ async function renderTeam($, e, next) {
   rows.push(Text({ key: 'sp3', children: [' '] }));
   rows.push(Box({ key: 'foot', flexDirection: 'row', columnGap: 2, children: [
     Button({ key: 'refresh', label: busy ? 'Refreshing…' : 'Refresh', plain: true, onPress: () => refreshTeam($) }),
-    Text({ dimColor: true, children: [readAt ? 'Updated ' + ago(new Date(readAt).toISOString()) : ''] }),
+    Text({ dimColor: true, wrap: 'truncate-end', children: [[readAt ? 'Updated ' + ago(new Date(readAt).toISOString()) : '', !s.orgView && s.server ? s.server : ''].filter(Boolean).join(' · ')] }),
   ] }));
   return Box({ flexDirection: 'column', paddingX: 1, children: rows });
 }
