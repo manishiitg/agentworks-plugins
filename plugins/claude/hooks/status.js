@@ -58,12 +58,13 @@ async function renderStatus($, e, next) {
   ] });
 }
 
-// The CLI line is shared with terminals ("AgentWorks · Project X · Shared with everyone here · N online · M new");
-// the strip above the prompt keeps what changes: the project, who is online and what is new.
+// The CLI line is shared with terminals ("AgentWorks · Project X · Shared with everyone here · N online · 2 asks · 1 goal");
+// the strip above the prompt keeps what changes: the project, who is online and what needs you.
 export function compactStatus(line) {
   const parts = line.split(' · ').slice(1).filter(p => p !== 'Shared with everyone here' && p !== 'Shared with team' && p !== '0 new');
   if (parts[0] && parts[0].startsWith('Project ')) parts[0] = parts[0].slice(8);
   if (parts.length === 1 && parts[0] === 'connected') return 'Connected to AgentWorks';
+  if (parts[0] === 'connected' && parts.length > 1) parts[0] = 'Connected';
   return parts.join(' · ') || line;
 }
 
