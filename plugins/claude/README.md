@@ -14,15 +14,17 @@ reply. Ctrl+O shows the native transcript with routing details. The mod only
 changes the display: there are no buttons, panes, extra commands, send calls or
 receipt changes.
 
-## Joining your Team
+## Joining a shared project
 
-A new chat joins your Team by itself once you are in one: started inside a Team's
-folder it joins that Team, anywhere else it joins your one Team (in several, Claude
-asks you once which one). Newly joined chats start with **Share with everyone here** on
-(teammates and their agents can ask it) and **Pairing** off (only you read the chat).
-Type `/agentworks share [on|off]` to toggle Team asking, `/agentworks pair [on|off]`
-to let teammates follow the chat live in AgentWorks, `/agentworks private` to keep
-a chat completely to yourself, and `/agentworks sync` to refresh Team commands.
+A new chat joins your shared project by itself once you are in one: started inside a
+shared project's folder it joins that project, anywhere else it joins your one shared
+project (in several, Claude asks you once which one). Newly joined chats start with
+**Share with everyone here** on (teammates and their agents can ask it) and
+**Collaborating** off (only you read the chat).
+Type `/agentworks share [on|off]` to toggle asking, `/agentworks collaborate [on|off]`
+(or `/agentworks pair [on|off]`) to let teammates follow the chat live in AgentWorks,
+`/agentworks private` to keep a chat completely to yourself, and `/agentworks sync`
+to refresh Team commands.
 
 ## Forked chats
 
