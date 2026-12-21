@@ -95,7 +95,7 @@ async function useInChat($, d) {
 
 export async function openTeam($) {
   if (!open) {
-    const shown = await $.ui.open({ id: PANE, title: 'AgentWorks Team', closeOnEscape: true });
+    const shown = await $.ui.open({ id: PANE, title: 'AgentWorks People', closeOnEscape: true });
     if (shown && shown.isPlaced === false && !shown.reason) return;
     open = true;
   }
@@ -104,7 +104,7 @@ export async function openTeam($) {
 
 export async function registerTeamCommand($) {
   try {
-    await $.command.register({ name: 'team', description: 'Show what is waiting for you and your AgentWorks Team' });
+    await $.command.register({ name: 'team', description: 'Show what is waiting for you, Recommended setups, and people in this project' });
   } catch { /* another plugin owns /team; the chip above the prompt still opens the pane */ }
 }
 
@@ -134,7 +134,7 @@ export function teamSections(d) {
   if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Type /agentworks attach to connect it. Then the people and agents in your project show here.'] };
   if (!d.crew_name) return { notice: ['This chat isn’t in a shared project yet.', 'Ask your agent to join your project. Then what’s waiting shows here.'] };
   if (!d.team_on) return { notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'] };
-  if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Share it from the People page in AgentWorks to see the others here.'] };
+  if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Type /agentworks share here (or share it from the People page in AgentWorks) to see everyone here.'] };
   const needs = (d.needs || []).map(n => ({
     title: titled(n.ref, n.line),
     meta: 'From ' + (n.mine ? 'your ' : n.person ? clean(n.person, 40) + '’s ' : '') + clean(n.agent, 60) + ' · ' + ago(n.at) + ' · answer in AgentWorks',

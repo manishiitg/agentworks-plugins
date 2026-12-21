@@ -1,4 +1,5 @@
 import { expect, test } from 'claude-code/testing';
+import { compactStatus } from '../hooks/status.js';
 
 const at = new Date(Date.now() - 12 * 60000).toISOString();
 const PANE = JSON.stringify({
@@ -29,7 +30,7 @@ test('Team pane shows needs, asks and agents grouped by person, without answer c
   await $.command.run({ command: 'team', args: '' });
   for (const surface of ['terminal', 'desktop'] as const) {
     const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface,
-      props: { title: 'AgentWorks Team', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
+      props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
     expect(await pane.find({ type: 'Text', text: '#12 Review the mockup' })).toBeDefined();
     expect(await pane.find({ type: 'Text', text: 'Teammate’s website-agent' })).toBeDefined();
     expect(await pane.find({ type: 'Text', text: 'Fix helper rows' })).toBeDefined();
@@ -45,4 +46,11 @@ test('Team pane shows needs, asks and agents grouped by person, without answer c
     expect(await pane.find({ type: 'Input' })).toBeUndefined();
     await pane.unmount();
   }
+});
+
+test('compactStatus strips Shared with everyone here and 0 new while preserving online counts and overlaps', () => {
+  expect(compactStatus('AgentWorks · Project Design workspace · Shared with everyone here · 1 person · 2 agents online · 0 new')).toBe('Design workspace · 1 person · 2 agents online');
+  expect(compactStatus('AgentWorks · Project Design workspace · Shared with everyone here · ⚠ overlap: auth.go (Alex)')).toBe('Design workspace · ⚠ overlap: auth.go (Alex)');
+  expect(compactStatus('AgentWorks · Project Design workspace · Shared with team · 2 agents online · 1 new')).toBe('Design workspace · 2 agents online · 1 new');
+  expect(compactStatus('AgentWorks · Project Design workspace · Not shared')).toBe('Design workspace · Not shared');
 });
