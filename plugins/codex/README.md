@@ -154,6 +154,6 @@ Existing approved Codex hooks check delivery at turn boundaries; idle wake is we
 
 ### Terminal status
 
-Attached sessions show one quiet metadata line by default. Start `codex` with `AGENTWORKS_TERMINAL_STATUS=0` to turn it off. Unattached sessions show nothing. No hook trust or app setting is changed automatically. Claude uses its existing mod band; Codex uses the hook's visible systemMessage at session/prompt start. Status refreshes only at existing lifecycle boundaries, never on a timer or every repaint.
+Attached sessions show one quiet metadata line by default. To hide it in every chat on this Mac, type `/agentworks chip off`; `/agentworks chip on` shows it again. Unattached sessions show nothing. No hook trust or app setting is changed automatically. Claude uses its existing mod band; Codex uses the hook's visible systemMessage at session/prompt start. Status refreshes only at existing lifecycle boundaries, never on a timer or every repaint.
 
 Joined + Team on: `AgentWorks · Project Design workspace · Shared with team · 2 online · 1 new`; hidden: `AgentWorks · Project Design workspace · Not shared`; no Team: `AgentWorks · Project Design workspace`; attached only: `AgentWorks · connected`; unattached or unavailable: nothing. Counts are omitted when unavailable. Nothing reads or displays chat text, sends a message, or acknowledges mail. Exact current attachment and Crew membership are rechecked by the server.

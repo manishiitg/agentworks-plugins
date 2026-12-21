@@ -95,6 +95,32 @@ let kitFolds = { ready: false, steps: false, done: false, mine: false }; // Reco
 // A parent agent's workers, folded under it like the app's left menu; keyed by group and agent, closed by default.
 const treeOpen = {};
 
+// Hide chip / Show chip (#9825): one choice for every chat on this Mac, saved by the CLI; the chip redraws at once.
+let chipChanged = () => {};
+let chipSaving = false;
+export function onChipChange(fn) {
+  chipChanged = fn;
+}
+
+// show: true shows it, false hides it, undefined switches whatever is saved now.
+export async function setChip($, show) {
+  if (chipSaving) return;
+  chipSaving = true;
+  $.ui.invalidate('ui.render');
+  try {
+    if (show === undefined) {
+      const now = await $.process.run(['agentworks', 'plugin', 'chip'], { timeoutMs: 6000 });
+      show = now.exitCode === 0 && !!JSON.parse(now.stdout.trim() || '{}').hidden;
+    }
+    const result = await $.process.run(['agentworks', 'plugin', 'chip', show ? 'on' : 'off'], { timeoutMs: 6000 });
+    const out = result.exitCode === 0 ? JSON.parse(result.stdout.trim() || '{}') : null;
+    if (out && data && !data.failed) data = { ...data, chip_hidden: !!out.hidden };
+  } catch { /* unchanged; the button stays as it was */ }
+  chipSaving = false;
+  chipChanged();
+  $.ui.invalidate('ui.render');
+}
+
 function resetKitActionState() {
   kitFilled = false;
   kitSubmitted = false;
@@ -158,7 +184,7 @@ export async function maybeAutoOpenOnNewOrg($) {
     if (d && d.attached) {
       data = d;
       readAt = Date.now();
-      if (d.new_org_items) {
+      if (d.new_org_items && !d.chip_hidden) { // a person who hid the chip asked for quiet: no pane popping open
         await openTeam($);
       }
     }
@@ -200,12 +226,6 @@ export async function openTeam($) {
     open = true;
   }
   await refreshTeam($);
-}
-
-export async function registerTeamCommand($) {
-  try {
-    await $.command.register({ name: 'team', description: 'Show what is waiting for you, Recommended setups, and people in this project' });
-  } catch { /* another plugin owns /team; the chip above the prompt still opens the pane */ }
 }
 
 function count(n, one, many) {
@@ -430,9 +450,20 @@ const NOTE = {
   unavailable: 'Couldn’t read this chat right now. Its Mac may be off; try again later.',
 };
 
-async function onTeamCommand($) {
-  await openTeam($);
-  return {};
+// /agentworks is the one AgentWorks command (#9825): on its own (or /agentworks team) it opens the side pane, and
+// /agentworks chip off|on hides or shows the chip above the chat box in every chat on this Mac (/agentworks chip alone
+// switches it). Every other /agentworks command (attach, detach, share…) goes on to the AgentWorks hook unchanged.
+async function onAgentworksCommand($, e, next) {
+  const words = String((e && e.args) || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (words[0] === 'chip') {
+    await setChip($, words[1] === 'on' ? true : words[1] === 'off' ? false : undefined);
+    return {};
+  }
+  if (!words.length || words[0] === 'team') {
+    await openTeam($);
+    return {};
+  }
+  return next(e);
 }
 
 async function onPaneClose($, e, next) {
@@ -617,6 +648,7 @@ async function renderTeam($, e, next) {
   rows.push(Text({ key: 'sp3', children: [' '] }));
   rows.push(Box({ key: 'foot', flexDirection: 'row', columnGap: 2, children: [
     Button({ key: 'refresh', label: busy ? 'Refreshing…' : 'Refresh', plain: true, onPress: () => refreshTeam($) }),
+    ...(data && data.attached && !data.failed ? [Button({ key: 'chip', label: chipSaving ? 'Saving…' : data.chip_hidden ? 'Show chip above chat box' : 'Hide chip', plain: true, onPress: () => setChip($, !!data.chip_hidden) })] : []),
     Text({ dimColor: true, wrap: 'truncate-end', children: [[readAt ? 'Updated ' + ago(new Date(readAt).toISOString()) : '', !s.orgView && s.server ? s.server : ''].filter(Boolean).join(' · ')] }),
   ] }));
   return Box({ flexDirection: 'column', paddingX: 1, children: rows });
@@ -720,7 +752,7 @@ function renderAgent($, e, v) {
 }
 
 export function registerTeam(on) {
-  on('command.run', { command: 'team' }, onTeamCommand);
+  on('command.run', { command: 'agentworks' }, onAgentworksCommand);
   on('ui.close', onPaneClose);
   on('ui.render', { component: 'Pane' }, renderTeam);
 }

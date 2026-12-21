@@ -143,7 +143,7 @@ The Team's session brief and Needs-you answers use `action=team_sync` with `team
 
 ### Terminal status
 
-Attached sessions show one quiet metadata line by default. Start `claude` with `AGENTWORKS_TERMINAL_STATUS=0` to turn it off. Unattached sessions show nothing. No hook trust or app setting is changed automatically. Claude uses its existing mod band; Codex uses the hook's visible systemMessage at session/prompt start. Status refreshes only at existing lifecycle boundaries, never on a timer or every repaint.
+Attached sessions show one quiet metadata line by default. To hide it in every chat on this Mac, type `/agentworks chip off` (or press Hide chip at the bottom of the side pane, which `/agentworks` opens); `/agentworks chip on` shows it again. Unattached sessions show nothing. No hook trust or app setting is changed automatically. Claude uses its existing mod band; Codex uses the hook's visible systemMessage at session/prompt start. Status refreshes only at existing lifecycle boundaries, never on a timer or every repaint.
 
 Joined + shared project on: `AgentWorks · Project Design workspace · Shared with everyone here · 2 online · 1 new`; hidden: `AgentWorks · Project Design workspace · Not shared`; unshared project: `AgentWorks · Project Design workspace`; attached only: `AgentWorks · connected`; unattached or unavailable: nothing. Counts are omitted when unavailable. Nothing reads or displays chat text, sends a message, or acknowledges mail. Exact current attachment and project membership are rechecked by the server.
 

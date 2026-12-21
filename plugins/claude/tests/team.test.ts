@@ -38,7 +38,7 @@ test('Team pane shows needs, asks and agents grouped by person, without answer c
   on('session.start', ($, e) => e);
   on('command.run', () => ({}));
   await $.session.start({ cwd: '/tmp' });
-  await $.command.run({ command: 'team', args: '' });
+  await $.command.run({ command: 'agentworks', args: '' });
   for (const surface of ['terminal', 'desktop'] as const) {
     const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface,
       props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
@@ -119,7 +119,7 @@ test('Unjoined Team pane shows org Teams, AI Teammates, Needs you, and 1-click p
   on('session.start', ($, e) => e);
   on('command.run', () => ({}));
   await $.session.start({ cwd: '/tmp' });
-  await $.command.run({ command: 'team', args: '' });
+  await $.command.run({ command: 'agentworks', args: '' });
   const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface: 'desktop',
     props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
   expect(await pane.find({ type: 'Text', text: 'Connected to agents.example.com' })).toBeDefined();
@@ -195,4 +195,64 @@ test('connectApp invokes agentworks plugin team-pane claude --connect for browse
   const res: any = await connectApp(app$, { title: 'Slack', kind: 'connect_app', state: 'none' }, 'proj-1');
   expect(res.opened).toBe(true);
   expect(calls[0]).toEqual(['agentworks', 'plugin', 'team-pane', 'claude', '--connect', 'Slack', '--crew-id', 'proj-1']);
+});
+
+// #9825: Hide chip / Show chip in the side pane saves one choice for every chat (agentworks plugin chip off|on) and
+// the chip above the chat box clears at once; there is no environment variable any more.
+test('/agentworks opens the side pane; Hide chip or /agentworks chip off|on saves the choice and clears the chip', async ($, on) => {
+  let hidden = false;
+  const calls: string[] = [];
+  const passed: string[] = [];
+  on('process.run', ($, e) => {
+    const argv = JSON.stringify(e);
+    calls.push(argv);
+    if (argv.includes('"chip"')) {
+      hidden = argv.includes('"off"');
+      return { value: { exitCode: 0, stdout: JSON.stringify({ hidden }) + '\n', stderr: '' } };
+    }
+    if (argv.includes('terminal-status')) return { value: { exitCode: 0, stdout: hidden ? '' : 'AgentWorks · Project Example Crew\n', stderr: '' } };
+    return { value: { exitCode: 0, stdout: JSON.stringify({ ...JSON.parse(PANE), chip_hidden: hidden }) + '\n', stderr: '' } };
+  });
+  on('env.get', () => ({ value: '' }));
+  on('session.id', () => ({ value: 'session-chip' }));
+  on('command.register', () => ({ value: undefined }));
+  on('ui.open', () => ({ value: { isPlaced: true } }));
+  on('ui.invalidate', () => ({ value: undefined }));
+  on('session.start', ($, e) => e);
+  on('command.run', ($, e) => { passed.push(String(e.args)); return {}; });
+  await $.session.start({ cwd: '/tmp' });
+  await new Promise(r => setTimeout(r, 20));
+  const chip = await $.ui.mount({ plugin: 'agentworks', component: 'AbovePrompt', surface: 'desktop', props: {}, viewport: { columns: 140, rows: 10 } });
+  expect(await chip.find({ type: 'Button', text: '● AgentWorks · Example Crew ›' })).toBeDefined();
+  await $.command.run({ command: 'agentworks', args: '' });
+  const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface: 'desktop',
+    props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
+  expect(await pane.find({ type: 'Button', text: 'Hide chip' })).toBeDefined();
+  await pane.press({ key: 'chip' });
+  await new Promise(r => setTimeout(r, 20));
+  expect(calls.some(c => c.includes('"chip"') && c.includes('"off"'))).toBe(true);
+  await pane.redraw();
+  expect(await pane.find({ type: 'Button', text: 'Show chip above chat box' })).toBeDefined();
+  await chip.redraw();
+  expect(await chip.find({ type: 'Button', text: '● AgentWorks · Example Crew ›' })).toBeUndefined();
+  await pane.press({ key: 'chip' });
+  await new Promise(r => setTimeout(r, 20));
+  await chip.redraw();
+  expect(await chip.find({ type: 'Button', text: '● AgentWorks · Example Crew ›' })).toBeDefined();
+  // The same choice from the chat box: /agentworks chip off, /agentworks chip on.
+  await $.command.run({ command: 'agentworks', args: 'chip off' });
+  await new Promise(r => setTimeout(r, 20));
+  await chip.redraw();
+  expect(hidden).toBe(true);
+  expect(await chip.find({ type: 'Button', text: '● AgentWorks · Example Crew ›' })).toBeUndefined();
+  await $.command.run({ command: 'agentworks', args: 'chip on' });
+  await new Promise(r => setTimeout(r, 20));
+  await chip.redraw();
+  expect(hidden).toBe(false);
+  expect(await chip.find({ type: 'Button', text: '● AgentWorks · Example Crew ›' })).toBeDefined();
+  // Any other /agentworks command goes on to the AgentWorks hook unchanged.
+  await $.command.run({ command: 'agentworks', args: 'attach' });
+  expect(passed).toEqual(['attach']);
+  await pane.unmount();
+  await chip.unmount();
 });

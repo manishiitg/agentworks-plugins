@@ -1,4 +1,4 @@
-import { maybeAutoOpenOnNewOrg, openTeam, refreshTeam, registerTeamCommand } from './team.js';
+import { maybeAutoOpenOnNewOrg, onChipChange, openTeam, refreshTeam } from './team.js';
 import { checkFork } from './fork.js';
 import { ensureWakeWatcher, retryPendingWakes, stopWakeWatcher } from './wake.js';
 
@@ -7,23 +7,19 @@ import { ensureWakeWatcher, retryPendingWakes, stopWakeWatcher } from './wake.js
 let cached = { session: '', line: '' };
 let revision = 0;
 
-// The CLI answers exit 0 with one line when attached, exit 0 and nothing when this chat is not attached (clear the
-// chip), and a non-zero exit when the bridge or server could not answer in time (keep the last chip: a slow server
+// The CLI answers exit 0 with one line when attached, exit 0 and nothing when this chat is not attached or the person
+// hid the chip from the side pane (clear the chip), and a non-zero exit when the bridge or server could not answer in time (keep the last chip: a slow server
 // or a deploy restart must not make "connected" vanish until the next turn).
 async function readStatus($) {
   const request = ++revision;
   try {
-    if (await $.env.get('AGENTWORKS_TERMINAL_STATUS') === '0') {
-      cached = { session: '', line: '' };
-    } else {
-      const session = await $.session.id();
-      if (cached.session && cached.session !== session) cached = { session: '', line: '' };
-      const result = await $.process.run(['agentworks', 'plugin', 'terminal-status', 'claude'], { timeoutMs: 6000 });
-      if (request !== revision || result.exitCode !== 0) return;
-      const line = result.stdout.trim();
-      // The CLI emits one sanitized metadata line; never display diagnostics.
-      cached = line.startsWith('AgentWorks · ') && !/[\r\n\x00-\x1f\x7f]/.test(line) && line.length < 600 ? { session, line } : { session: '', line: '' };
-    }
+    const session = await $.session.id();
+    if (cached.session && cached.session !== session) cached = { session: '', line: '' };
+    const result = await $.process.run(['agentworks', 'plugin', 'terminal-status', 'claude'], { timeoutMs: 6000 });
+    if (request !== revision || result.exitCode !== 0) return;
+    const line = result.stdout.trim();
+    // The CLI emits one sanitized metadata line; never display diagnostics.
+    cached = line.startsWith('AgentWorks · ') && !/[\r\n\x00-\x1f\x7f]/.test(line) && line.length < 600 ? { session, line } : { session: '', line: '' };
   } catch { return; /* timed out or could not run: keep the last chip; normal work continues */ } finally {
     if (request === revision) $.ui.invalidate('ui.render');
   }
@@ -31,14 +27,12 @@ async function readStatus($) {
 
 // One handler per lifecycle event for the whole mod; the Team pane (#3357) refreshes with the status line.
 async function onSessionStart($, e, next) {
-  await registerTeamCommand($);
+  onChipChange(() => readStatus($)); // Hide chip / Show chip in the side pane redraws the chip at once
   await checkFork($);
   if (e.agentId === undefined) {
     readStatus($); // never holds up the chat: the chip draws when the answer comes
     await ensureWakeWatcher($);
-    if (await $.env.get('AGENTWORKS_TERMINAL_STATUS') !== '0') {
-      await maybeAutoOpenOnNewOrg($);
-    }
+    await maybeAutoOpenOnNewOrg($);
   }
   return next(e);
 }
