@@ -202,7 +202,8 @@ test('connectApp invokes agentworks plugin team-pane claude --connect for browse
 test('/agentworks opens the side pane; Hide chip or /agentworks chip off|on saves the choice and clears the chip', async ($, on) => {
   let hidden = false;
   const calls: string[] = [];
-  const passed: string[] = [];
+  const filled: string[] = [];
+  const registered: string[] = [];
   on('process.run', ($, e) => {
     const argv = JSON.stringify(e);
     calls.push(argv);
@@ -215,13 +216,16 @@ test('/agentworks opens the side pane; Hide chip or /agentworks chip off|on save
   });
   on('env.get', () => ({ value: '' }));
   on('session.id', () => ({ value: 'session-chip' }));
-  on('command.register', () => ({ value: undefined }));
+  on('command.register', ($, e) => { registered.push(String(e.name)); return { value: undefined }; });
   on('ui.open', () => ({ value: { isPlaced: true } }));
   on('ui.invalidate', () => ({ value: undefined }));
   on('session.start', ($, e) => e);
-  on('command.run', ($, e) => { passed.push(String(e.args)); return {}; });
+  on('command.run', () => ({}));
+  on('prompt.fill', ($, e) => { filled.push(String(e.text)); return { isFilled: true }; });
   await $.session.start({ cwd: '/tmp' });
   await new Promise(r => setTimeout(r, 20));
+  // #9828: the plugin registers /agentworks itself (a listener alone never runs in Claude).
+  expect(registered).toContain('agentworks');
   const chip = await $.ui.mount({ plugin: 'agentworks', component: 'AbovePrompt', surface: 'desktop', props: {}, viewport: { columns: 140, rows: 10 } });
   expect(await chip.find({ type: 'Button', text: '● AgentWorks · Example Crew ›' })).toBeDefined();
   await $.command.run({ command: 'agentworks', args: '' });
@@ -250,9 +254,10 @@ test('/agentworks opens the side pane; Hide chip or /agentworks chip off|on save
   await chip.redraw();
   expect(hidden).toBe(false);
   expect(await chip.find({ type: 'Button', text: '● AgentWorks · Example Crew ›' })).toBeDefined();
-  // Any other /agentworks command goes on to the AgentWorks hook unchanged.
-  await $.command.run({ command: 'agentworks', args: 'attach' });
-  expect(passed).toEqual(['attach']);
+  // Any other /agentworks command stays person-typed: it goes into the chat box under the plugin skill's name and the
+  // person presses Enter, so the AgentWorks hook runs it as before.
+  await $.command.run({ command: 'agentworks', args: 'attach Work --also example' });
+  expect(filled).toEqual(['/agentworks:connect attach Work --also example']);
   await pane.unmount();
   await chip.unmount();
 });

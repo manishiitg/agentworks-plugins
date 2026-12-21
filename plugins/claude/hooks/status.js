@@ -1,4 +1,4 @@
-import { maybeAutoOpenOnNewOrg, onChipChange, openTeam, refreshTeam } from './team.js';
+import { maybeAutoOpenOnNewOrg, onChipChange, openTeam, refreshTeam, registerAgentworksCommand } from './team.js';
 import { checkFork } from './fork.js';
 import { ensureWakeWatcher, retryPendingWakes, stopWakeWatcher } from './wake.js';
 
@@ -27,6 +27,7 @@ async function readStatus($) {
 
 // One handler per lifecycle event for the whole mod; the Team pane (#3357) refreshes with the status line.
 async function onSessionStart($, e, next) {
+  await registerAgentworksCommand($);
   onChipChange(() => readStatus($)); // Hide chip / Show chip in the side pane redraws the chip at once
   await checkFork($);
   if (e.agentId === undefined) {

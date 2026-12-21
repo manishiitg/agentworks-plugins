@@ -3,7 +3,7 @@
   "hooks": {
     "UserPromptExpansion": [
       {
-        "matcher": "^(agentworks|agentworks:agentworks)$",
+        "matcher": "^(agentworks|agentworks:connect)$",
         "hooks": [
           {
             "type": "command",

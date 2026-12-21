@@ -1,5 +1,5 @@
 ---
-name: agentworks
+name: connect
 description: Connect or disconnect this chat from AgentWorks, share it with the Team or keep it private, and reach the person's AgentWorks tools (projects, pages, schedules, Vault, skills) through this chat's connection. Use when the person asks to connect this chat, disconnect it, share it, stop sharing it, keep it private, let the team follow it live, move it to another login, or do something in AgentWorks.
 ---
 

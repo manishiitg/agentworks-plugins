@@ -84,7 +84,7 @@ install or trust a plugin.
 In the chat type `/agentworks attach` to connect or reconnect immediately with a short stable name, or choose `/agentworks attach NAME`. All senders in your AgentWorks account
 can message the attached session; there is no sender allow field.
 Use `/agentworks agents` or `/agentworks detach` to manage this exact chat.
-Claude also accepts the namespaced `/agentworks:agentworks` spelling.
+Claude also accepts the namespaced `/agentworks:connect` spelling.
 The prompt hook consumes these commands before model execution and learns the
 exact session ID from the host hook input. An agent cannot attach through MCP.
 This is a tool boundary, not OS isolation from shell access to CLI credentials.

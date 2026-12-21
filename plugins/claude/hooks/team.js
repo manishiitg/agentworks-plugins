@@ -104,7 +104,8 @@ export function onChipChange(fn) {
 
 // show: true shows it, false hides it, undefined switches whatever is saved now.
 export async function setChip($, show) {
-  if (chipSaving) return;
+  if (chipSaving) return undefined;
+  let saved; // the saved choice: true hidden, false shown, undefined when it couldn't be saved
   chipSaving = true;
   $.ui.invalidate('ui.render');
   try {
@@ -114,11 +115,15 @@ export async function setChip($, show) {
     }
     const result = await $.process.run(['agentworks', 'plugin', 'chip', show ? 'on' : 'off'], { timeoutMs: 6000 });
     const out = result.exitCode === 0 ? JSON.parse(result.stdout.trim() || '{}') : null;
-    if (out && data && !data.failed) data = { ...data, chip_hidden: !!out.hidden };
+    if (out) {
+      saved = !!out.hidden;
+      if (data && !data.failed) data = { ...data, chip_hidden: saved };
+    }
   } catch { /* unchanged; the button stays as it was */ }
   chipSaving = false;
   chipChanged();
   $.ui.invalidate('ui.render');
+  return saved;
 }
 
 function resetKitActionState() {
@@ -450,20 +455,36 @@ const NOTE = {
   unavailable: 'Couldn’t read this chat right now. Its Mac may be off; try again later.',
 };
 
-// /agentworks is the one AgentWorks command (#9825): on its own (or /agentworks team) it opens the side pane, and
-// /agentworks chip off|on hides or shows the chip above the chat box in every chat on this Mac (/agentworks chip alone
-// switches it). Every other /agentworks command (attach, detach, share…) goes on to the AgentWorks hook unchanged.
-async function onAgentworksCommand($, e, next) {
-  const words = String((e && e.args) || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+// /agentworks is the one AgentWorks command (#9825, #9828), registered by this plugin: on its own (or /agentworks
+// team) it opens the side pane, and /agentworks chip off|on hides or shows the chip above the chat box in every chat on
+// this Mac (/agentworks chip alone switches it).
+export async function registerAgentworksCommand($) {
+  try {
+    await $.command.register({ name: 'agentworks', description: 'Open the AgentWorks side pane: what needs you, AI Teammates, keys, Watchers and people. /agentworks chip off|on hides or shows the AgentWorks chip.', argumentHint: '[chip off|on]' });
+  } catch { /* a user skill named agentworks owns the name; the chip above the prompt still opens the pane */ }
+}
+
+// Every other /agentworks command (attach, share, auto…) only runs when the person typed it, through the AgentWorks
+// hook: a plugin command can't hand a prompt on, so it goes into the chat box as the plugin skill's own name
+// (/agentworks:connect …), which the hook accepts, and the person presses Enter.
+async function onAgentworksCommand($, e) {
+  const args = String((e && e.args) || '').trim();
+  const words = args.toLowerCase().split(/\s+/).filter(Boolean);
   if (words[0] === 'chip') {
-    await setChip($, words[1] === 'on' ? true : words[1] === 'off' ? false : undefined);
-    return {};
+    const hidden = await setChip($, words[1] === 'on' ? true : words[1] === 'off' ? false : undefined);
+    if (hidden === undefined) return { text: 'Couldn’t save that. Run agentworks update in a terminal, then try again.' };
+    return { text: hidden ? 'The AgentWorks chip is hidden in every chat on this Mac. /agentworks chip on shows it again.' : 'The AgentWorks chip shows in every chat on this Mac.' };
   }
   if (!words.length || words[0] === 'team') {
     await openTeam($);
-    return {};
+    return { text: 'Opened the AgentWorks side pane.' };
   }
-  return next(e);
+  const line = '/agentworks:connect ' + args;
+  try {
+    const filled = await $.prompt.fill({ text: line, mode: 'replace' });
+    if (!(filled && filled.isFilled === false)) return { text: 'Press Enter to run it.' };
+  } catch { /* no prompt box here */ }
+  return { text: 'Type ' + line + ' to run it.' };
 }
 
 async function onPaneClose($, e, next) {
