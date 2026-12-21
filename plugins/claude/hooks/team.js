@@ -84,7 +84,7 @@ let kitSubmitted = false;
 let kitConnecting = false;
 let kitConnectNotice = '';
 let kitConnectError = '';
-let kitShowDone = false;
+let kitFolds = { ready: false, steps: false, done: false, mine: false }; // Recommended and People folds, closed by default
 
 function resetKitActionState() {
   kitFilled = false;
@@ -222,6 +222,37 @@ const titled = (ref, title) => (/^#\d+$/.test(ref || '') ? ref + ' ' : '') + cle
 
 const ACCESS_LABEL = { collaborate: 'Collaborate', view: 'View', ask: 'Ask' };
 
+// A chat that was named from a pasted system block shows as plain "Chat", never the block's text.
+function agentName(name) {
+  const n = clean(name, 60);
+  return !n || n.startsWith('[AGENTWORKS') ? 'Chat' : n;
+}
+
+// Recommended in every pane view (owner, 21 Dec): only what is still to do is listed; ready-to-use items (keys,
+// Brain, connected apps), the project's Team setup steps and done items each fold into one line you can open.
+function kitRows($, rows, kit, Box, Text, Button, heading) {
+  const todo = kit.filter(k => k.kind !== 'step' && k.state !== 'done' && k.state !== 'available');
+  const ready = kit.filter(k => k.kind !== 'step' && k.state === 'available');
+  const steps = kit.filter(k => k.kind === 'step' && k.state !== 'done');
+  const done = kit.filter(k => k.state === 'done');
+  rows.push(heading('Recommended', todo.length ? todo.length + ' to do' : undefined));
+  const row = k => Box({ key: 'kit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
+    Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
+    Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; resetKitActionState(); $.ui.invalidate('ui.render'); } }),
+    ...(k.state !== 'done' && kitRowTag(k) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })] : []),
+  ] });
+  todo.forEach(k => rows.push(row(k)));
+  if (!todo.length) rows.push(Text({ key: 'kit-none', dimColor: true, children: ['Nothing to set up.'] }));
+  const fold = (name, items, label) => {
+    if (!items.length) return;
+    rows.push(Button({ key: 'kit-fold-' + name, label: (kitFolds[name] ? '▾ ' : '▸ ') + label, plain: true, onPress: () => { kitFolds[name] = !kitFolds[name]; $.ui.invalidate('ui.render'); } }));
+    if (kitFolds[name]) items.forEach(k => rows.push(row(k)));
+  };
+  fold('ready', ready, ready.length + ' ready to use');
+  fold('steps', steps, count(steps.length, 'Team setup step', 'Team setup steps'));
+  fold('done', done, done.length + ' done');
+}
+
 export function teamSections(d) {
   if (!d || d.failed) return { notice: ['Couldn’t reach the AgentWorks app.', 'Open the AgentWorks app on this Mac, then press Refresh. Your chat keeps working meanwhile.'], aiTeammates: [] };
   if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Ask your agent to connect this chat to AgentWorks. Then the people and agents in your project show here.'], aiTeammates: [] };
@@ -267,22 +298,23 @@ export function teamSections(d) {
   };
   for (const a of d.agents || []) {
     const g = group(a.mine ? 'mine' : 'p:' + (clean(a.person, 40) || 'Teammate'));
-    g.agents.push({ id: String(a.id || ''), name: clean(a.name, 60), online: !!a.online, busy: !!a.online && a.activity === 'running', line: statusLine(a),
+    g.agents.push({ id: String(a.id || ''), name: agentName(a.name), online: !!a.online, busy: !!a.online && a.activity === 'running', line: statusLine(a),
       cli: clean(a.cli, 40), model: clean(a.model, 60), purpose: clean(a.purpose, 300) });
   }
-  // Each teammate's own dot: active now or not, the Team tab's people dot (you are not listed).
+  // Each teammate's own dot: active now or not, the Team tab's people dot (you are not listed). A teammate with no
+  // shared agent still shows as a person, so "2 people online" never sits next to "only your agents" (owner, 21 Dec).
   for (const p of d.people || []) {
-    const g = groups.find(x => x.key === 'p:' + clean(p.name, 40));
-    if (g) Object.assign(g, { personOnline: !!p.online, personLine: clean(p.line, 80) });
+    if (!clean(p.name, 40)) continue;
+    Object.assign(group('p:' + clean(p.name, 40)), { personOnline: !!p.online, personLine: clean(p.line, 80) });
   }
   const peopleOnline = (d.people || []).filter(p => p.online).length;
-  const rank = g => (g.key === 'mine' ? 0 : 1);
+  // Teammates first (active ones on top); your own agents last, folded into one line.
+  const rank = g => (g.key === 'mine' ? 2 : g.personOnline ? 0 : 1);
   groups.sort((x, y) => rank(x) - rank(y));
   for (const g of groups) g.agents.sort((x, y) => Number(y.online) - Number(x.online));
-  const online = groups.reduce((n, g) => n + g.agents.filter(a => a.online).length, 0);
   // Working now across every Team member first; the groups below list the rest.
   const working = groups.flatMap(g => g.agents.filter(a => a.busy).map(a => ({ ...a, who: g.who })));
-  return { crew: clean(d.crew_name, 80), crewId, server, needs, asks, groups, online, peopleOnline, kit, working, aiTeammates };
+  return { crew: clean(d.crew_name, 80), crewId, server, needs, asks, groups, peopleOnline, kit, working, aiTeammates };
 }
 
 // A small mark per program, so a long list shows at a glance which agent runs on what.
@@ -398,19 +430,7 @@ async function renderTeam($, e, next) {
         rows.push(Text({ key: 'sp-oneeds', children: [' '] }));
       }
       if (s.kit && s.kit.length) {
-        const todoOrg = s.kit.filter(k => k.state !== 'done');
-        rows.push(heading('Recommended', todoOrg.length ? todoOrg.length + ' available' : s.kit.length));
-        const orgKitRow = k => Box({ key: 'kit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
-          Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
-          Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; resetKitActionState(); $.ui.invalidate('ui.render'); } }),
-          ...(kitRowTag(k) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })] : []),
-        ] });
-        todoOrg.forEach(k => rows.push(orgKitRow(k)));
-        const doneOrg = s.kit.filter(k => k.state === 'done');
-        if (doneOrg.length) {
-          rows.push(Button({ key: 'kit-done', label: (kitShowDone ? '▾ ' : '▸ ') + doneOrg.length + ' installed', plain: true, onPress: () => { kitShowDone = !kitShowDone; $.ui.invalidate('ui.render'); } }));
-          if (kitShowDone) doneOrg.forEach(k => rows.push(orgKitRow(k)));
-        }
+        kitRows($, rows, s.kit, Box, Text, Button, heading);
         rows.push(Text({ key: 'sp-okit', children: [' '] }));
       }
       rows.push(heading('Connect to a project', s.projects && s.projects.length ? s.projects.length : undefined));
@@ -442,12 +462,7 @@ async function renderTeam($, e, next) {
       rows.push(Text({ key: 'n2', dimColor: true, wrap: 'wrap', children: [s.notice[1]] }));
       if (s.kit && s.kit.length) {
         rows.push(Text({ key: 'sp-nkit', children: [' '] }));
-        rows.push(heading('Recommended', s.kit.length));
-        s.kit.forEach(k => rows.push(Box({ key: 'nkit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
-          Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
-          Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; resetKitActionState(); $.ui.invalidate('ui.render'); } }),
-          ...(kitRowTag(k) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })] : []),
-        ] })));
+        kitRows($, rows, s.kit, Box, Text, Button, heading);
       }
     } else {
     rows.push(heading('Needs you', s.needs.length, s.needs.length ? 'warning' : undefined));
@@ -457,21 +472,10 @@ async function renderTeam($, e, next) {
       Text({ dimColor: true, wrap: 'truncate-end', children: [n.meta] }),
     ] })));
     rows.push(Text({ key: 'sp1', children: [' '] }));
-    const todo = s.kit.filter(k => k.state !== 'done').length;
-    rows.push(heading('Recommended', todo + ' to do'));
-    if (!s.kit.length) rows.push(Text({ key: 'k0', dimColor: true, wrap: 'wrap', children: ['Nothing is recommended in this project yet. Its owner adds setups in AgentWorks › People › Recommended.'] }));
-    // One line per item still to do or ready; Done/Installed ones fold into one line you can open.
-    const kitRow = k => Box({ key: 'kit-' + k.id, flexDirection: 'row', columnGap: 1, children: [
-      Text({ color: (k.state === 'done' || k.state === 'available') ? 'success' : (k.state === 'key' || k.state === 'update') ? 'warning' : undefined, dimColor: k.state === 'none', children: [KIT_MARK[k.state] || '○'] }),
-      Button({ key: 'kit-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; resetKitActionState(); $.ui.invalidate('ui.render'); } }),
-      ...(k.state === 'done' ? [] : [Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] })]),
-    ] });
-    s.kit.filter(k => k.state !== 'done').forEach(k => rows.push(kitRow(k)));
-    const doneKit = s.kit.filter(k => k.state === 'done');
-    if (doneKit.length) {
-      rows.push(Button({ key: 'kit-done', label: (kitShowDone ? '▾ ' : '▸ ') + doneKit.length + ' done', plain: true, onPress: () => { kitShowDone = !kitShowDone; $.ui.invalidate('ui.render'); } }));
-      if (kitShowDone) doneKit.forEach(k => rows.push(kitRow(k)));
-    }
+    if (!s.kit.length) {
+      rows.push(heading('Recommended'));
+      rows.push(Text({ key: 'k0', dimColor: true, wrap: 'wrap', children: ['Nothing is recommended in this project yet. Its owner adds setups in AgentWorks › People › Recommended.'] }));
+    } else kitRows($, rows, s.kit, Box, Text, Button, heading);
     rows.push(Text({ key: 'spk', children: [' '] }));
     rows.push(heading('Asks for this agent', s.asks.length));
     if (!s.asks.length) rows.push(Text({ key: 'a0', dimColor: true, children: ['No agent has asked this one for anything.'] }));
@@ -490,23 +494,30 @@ async function renderTeam($, e, next) {
     ] })));
     rows.push(Text({ key: 'spw', children: [' '] }));
     rows.push(Text({ key: 'h-Team', weight: 'semibold', children: ['People'] }));
-    rows.push(Text({ key: 'h-Team-on', dimColor: true, children: [count(s.peopleOnline, 'person', 'people') + ' online · ' + count(s.online, 'agent', 'agents') + ' online'] }));
-    if (!s.groups.some(g => g.key !== 'mine')) rows.push(Text({ key: 'g0', dimColor: true, wrap: 'wrap', children: ['Only your agents are in this project so far. Teammates show here when they join.'] }));
+    const teammates = s.groups.filter(g => g.key !== 'mine');
+    rows.push(Text({ key: 'h-Team-on', dimColor: true, children: [teammates.length ? count(s.peopleOnline, 'teammate', 'teammates') + ' online' : 'You’re the only person in this project so far.'] }));
+    const agentRow = (g, a, i) => Box({ key: 'agent-' + g.key + i, flexDirection: 'row', columnGap: 1, children: [
+      Text({ color: a.online ? 'success' : undefined, dimColor: !a.online, children: [a.online ? '●' : '○'] }),
+      a.id ? Button({ key: 'open-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
+      // One line per agent: a status only when it says more than Idle. Two-line rows read as the status belonging to the next name.
+      ...([cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line.replace(/ · Idle$/, '') : ''].some(Boolean) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [[cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line.replace(/ · Idle$/, '') : ''].filter(Boolean).join(' · ')] })] : []),
+    ] });
     s.groups.forEach(g => {
       const on = g.agents.filter(a => a.online).length;
+      const rest = g.agents.filter(a => !a.busy);
+      if (g.key === 'mine') {
+        // Your own agents are one line you can open: they are already in your own sidebar.
+        rows.push(Button({ key: 'who-mine', label: (kitFolds.mine ? '▾ ' : '▸ ') + 'Your agents · ' + on + ' of ' + g.agents.length + ' online', plain: true, onPress: () => { kitFolds.mine = !kitFolds.mine; $.ui.invalidate('ui.render'); } }));
+        if (kitFolds.mine) rest.forEach((a, i) => rows.push(agentRow(g, a, i)));
+        return;
+      }
       rows.push(Box({ key: 'who-' + g.key, flexDirection: 'row', columnGap: 1, children: [
         // A person's dot is the person (active now), separate from their agents' dots below.
-        ...(g.key === 'mine' ? [] : [Text({ color: g.personOnline ? 'success' : undefined, dimColor: !g.personOnline, children: [g.personOnline ? '◉' : '◌'] })]),
+        Text({ color: g.personOnline ? 'success' : undefined, dimColor: !g.personOnline, children: [g.personOnline ? '◉' : '◌'] }),
         Text({ weight: 'semibold', children: [g.who] }),
-        Text({ dimColor: true, wrap: 'truncate-end', children: [[g.key === 'mine' ? '' : g.personLine || (g.personOnline ? 'Active now' : 'Away'), on + ' of ' + count(g.agents.length, 'agent', 'agents') + ' online'].filter(Boolean).join(' · ')] }),
+        Text({ dimColor: true, wrap: 'truncate-end', children: [[g.personLine || (g.personOnline ? 'Active now' : 'Away'), g.agents.length ? on + ' of ' + count(g.agents.length, 'agent', 'agents') + ' online' : 'no shared agents'].join(' · ')] }),
       ] }));
-      // One line per agent: dot, name, and a status only when it says more than Idle. Two-line
-      // rows read as the status belonging to the next name.
-      g.agents.filter(a => !a.busy).forEach((a, i) => rows.push(Box({ key: 'agent-' + g.key + i, flexDirection: 'row', columnGap: 1, children: [
-        Text({ color: a.online ? 'success' : undefined, dimColor: !a.online, children: [a.online ? '●' : '○'] }),
-        a.id ? Button({ key: 'open-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
-        ...([cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line.replace(/ · Idle$/, '') : ''].some(Boolean) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [[cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line.replace(/ · Idle$/, '') : ''].filter(Boolean).join(' · ')] })] : []),
-      ] })));
+      rest.forEach((a, i) => rows.push(agentRow(g, a, i)));
     });
     }
   }

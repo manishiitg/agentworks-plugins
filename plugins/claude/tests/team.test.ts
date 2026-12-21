@@ -10,9 +10,13 @@ const PANE = JSON.stringify({
   kit: [
     { id: 'k-done', title: 'Apply the Team theme', purpose: 'Same colours as everyone.', state: 'done', steps: ['Read the theme'], done: 1 },
     { id: 'k-1', title: 'Link GitHub issues', purpose: 'Read and update Team issues.', state: 'key', steps: ['Check the tool'], done: 0, keys: ['GITHUB_TOKEN'] },
+    { id: 'secret:API_KEY', kind: 'secret', key_mode: 'open', title: 'API_KEY', state: 'available', action: 'use_here' },
+    { id: 'step-1', kind: 'step', title: 'Run the app locally', state: 'none' },
   ],
+  people: [{ name: 'Owner', online: true }, { name: 'Bob', online: true }],
   agents: [
     { id: 'a-own', mine: true, name: 'my-helper', kind: 'agent', online: false, offline_line: 'Offline for 12 minutes' },
+    { id: 'a-own2', mine: true, name: '[AGENTWORKS CONVERSATION CONTINUITY] Continue', kind: 'agent', online: true },
     { id: 'a-1', name: 'reviewer', person: 'Owner', kind: 'agent', online: true, activity: 'running' },
   ],
   ai_teammates: [
@@ -44,9 +48,17 @@ test('Team pane shows needs, asks and agents grouped by person, without answer c
     expect(await pane.find({ type: 'Text', text: 'Recommended (1 to do)' })).toBeDefined();
     expect(await pane.find({ type: 'Button', text: 'Link GitHub issues ›' })).toBeDefined();
     expect(await pane.find({ type: 'Text', text: 'Needs a key' })).toBeDefined();
+    // Ready-to-use items and Team setup steps fold into one line each; only what is left to do is listed (owner, 21 Dec).
+    expect(await pane.find({ type: 'Button', text: '▸ 1 ready to use' })).toBeDefined();
+    expect(await pane.find({ type: 'Button', text: 'API_KEY ›' })).toBeUndefined();
+    expect(await pane.find({ type: 'Button', text: '▸ 1 Team setup step' })).toBeDefined();
     expect(await pane.find({ type: 'Text', text: 'Working now' })).toBeDefined();
-    expect(await pane.find({ type: 'Text', text: 'You' })).toBeDefined();
+    // Teammates are listed as people even without a shared agent; your own agents fold into one line.
+    expect(await pane.find({ type: 'Text', text: '2 teammates online' })).toBeDefined();
+    expect(await pane.find({ type: 'Text', text: 'Bob' })).toBeDefined();
     expect(await pane.find({ type: 'Text', text: 'Owner' })).toBeDefined();
+    expect(await pane.find({ type: 'Button', text: '▸ Your agents · 1 of 2 online' })).toBeDefined();
+    expect(await pane.find({ type: 'Button', text: 'my-helper ›' })).toBeUndefined();
     expect(await pane.find({ type: 'Button', text: 'reviewer ›' })).toBeDefined();
     expect(await pane.find({ type: 'Button', text: 'Refresh' })).toBeDefined();
     expect(await pane.find({ type: 'Button', text: 'Approve' })).toBeUndefined();
@@ -94,11 +106,9 @@ test('Unjoined Team pane shows org Teams, AI Teammates, Needs you, and 1-click p
   expect(await pane.find({ type: 'Text', text: 'Yours · Collaborate' })).toBeDefined();
   expect(await pane.find({ type: 'Text', text: 'Needs you (1)' })).toBeDefined();
   expect(await pane.find({ type: 'Text', text: '#42 Approve staging release' })).toBeDefined();
-  expect(await pane.find({ type: 'Button', text: 'Zendesk ›' })).toBeDefined();
-  expect(await pane.find({ type: 'Button', text: 'STRIPE_KEY ›' })).toBeDefined();
-  expect(await pane.find({ type: 'Text', text: 'masked' })).toBeDefined();
-  expect(await pane.find({ type: 'Button', text: 'acme/handbook ›' })).toBeDefined();
-  expect(await pane.find({ type: 'Text', text: 'Local copy' })).toBeDefined();
+  // Org apps, keys and Brain that are ready to use fold into one line.
+  expect(await pane.find({ type: 'Button', text: '▸ 3 ready to use' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'STRIPE_KEY ›' })).toBeUndefined();
   expect(await pane.find({ type: 'Text', text: 'Connect to a project (2)' })).toBeDefined();
   expect(await pane.find({ type: 'Button', text: 'ai-work ›' })).toBeDefined();
   expect(await pane.find({ type: 'Button', text: 'website ›' })).toBeDefined();
