@@ -1,5 +1,20 @@
 # AgentWorks for Claude
 
+## Ask in plain words
+
+Everything works by asking your agent in plain words:
+
+- "Connect this chat to AgentWorks" (or "disconnect this chat")
+- "Share this chat with the team", "keep this chat private", "let the team follow this chat live"
+- "Join the Design project", "leave this project"
+- "Show Team plugins waiting for review"
+- "What are people asking me?"
+
+One connection does it all. Once this chat is connected (you signed in with
+`agentworks login`), the plugin's connection also carries your AgentWorks tools:
+projects, pages, schedules, Vault, skills, messages and more. They have the same
+access checks as the app. There is nothing else to add and no second sign-in.
+
 ## Compact messages
 
 Claude Code 2.1.287 or later can display incoming AgentWorks messages as a short
@@ -21,10 +36,10 @@ shared project's folder it joins that project, anywhere else it joins your one s
 project (in several, Claude asks you once which one). Newly joined chats start with
 **Share with everyone here** on (teammates and their agents can ask it) and
 **Collaborating** off (only you read the chat).
-Type `/agentworks share [on|off]` to toggle asking, `/agentworks collaborate [on|off]`
-(or `/agentworks pair [on|off]`) to let teammates follow the chat live in AgentWorks,
-`/agentworks private` to keep a chat completely to yourself, and `/agentworks sync`
-to refresh Team commands.
+To change that, ask your agent: "share this chat with the team" or "stop sharing
+this chat" (teammates and their agents can ask it), "let the team follow this chat
+live", or "keep this chat private" (completely to yourself). Ask "sync Team
+commands" to refresh Team commands, or "show Team plugins waiting for review".
 
 ## Forked chats
 
@@ -35,30 +50,38 @@ from the original and must not attach under the original's AgentWorks name. It
 never attaches, detaches or renames anything itself.
 
 Claude Code 2.1.339 or later loads a newly installed plugin into open chats on its
-own. After an update, or on an older version, run `/reload-plugins` to load the
+own. After an update, or on an older version, restart Claude Code to load the
 mod. Claude and your organization's settings decide whether mods can run; review
 any trust prompt yourself. Installing or loading this UI does not attach a chat.
 
 Focused checks: `claude plugin validate plugins/claude` and
 `claude plugin test plugins/claude` from the source checkout.
 
-Manual plugin install: `/plugin install agentworks --marketplace manishiitg/agentworks-plugins`.
+Install the AgentWorks CLI and sign in with `agentworks login`; it sets up the
+plugin. To set up the plugin on its own, run `agentworks setup claude` in your
+terminal. Review and approve Claude Code's trust prompts, and restart Claude Code
+if it asks. Installing does not connect a chat; asking your agent "connect this
+chat to AgentWorks" does (or run `agentworks attach` in your terminal to pick a
+live chat).
 
-Install the AgentWorks CLI and sign in with `agentworks login`. Run
-`agentworks attach` from your terminal to install the plugin if missing and select a verified live chat. Review and
-approve the provider's trust prompts; reload/restart the provider as it requires.
-Installation alone does not attach a conversation; selection or an in-chat person command does. The MCP child has only messaging
-tools and stays unavailable until this exact session is attached. Install a full
-AgentWorks MCP connection separately only when broader tools are wanted. The daemon derives a private messaging-only child connection for each attached
-agent. It is bound to that stable agent ID/name, and parent sign-out revokes it.
-Named-peer messages use this child; product functions require a separate connection.
+The plugin has one connection, `agentworks-live`. Once this exact chat is
+connected, it carries both the `agentworks`
+messaging tool and your AgentWorks tools (`search_tools`, `get_api_spec`,
+`call_tool`, and direct tools such as `catch_up`), with the same server-side
+access checks as the app. The daemon derives a private child connection for each
+connected agent. It is bound to that stable agent ID and name, and signing out
+revokes it.
 
-In the chat type `/agentworks attach` to connect or reconnect immediately with a short stable name, or choose `/agentworks attach NAME`. All senders in your AgentWorks account
-can message the attached session; there is no sender allow field.
-Use `/agentworks agents` or `/agentworks detach` to manage this exact chat.
-Claude also accepts the namespaced `/agentworks:agentworks` spelling.
-The prompt hook consumes these commands before model execution and learns the
-exact session ID from the host hook input. The AgentWorks tools (`the agentworks tool (action=attach)`, `the agentworks tool (action=share)` and others) do the same when the person asks the agent in plain words; joining another network stays the person's own typed command.
+Ask "connect this chat to AgentWorks" (optionally with a short stable name) to
+connect or reconnect. All senders in your AgentWorks account can message the
+connected chat; there is no sender allow field. Ask "which agents can you see?" or
+"disconnect this chat" to manage it. The agent calls the `agentworks` tool
+(action=attach, detach, share and others), and AgentWorks learns exactly which
+chat made the call.
+
+Joining another company's network stays your own typed command:
+`/agentworks attach NAME --also LOGIN`. The prompt hook handles it before the model
+runs and learns the exact session ID from the hook input.
 This is a tool boundary, not OS isolation from shell access to CLI credentials.
 
 Default hooks run without channel launch flags. Unattached hooks make no network
@@ -67,7 +90,7 @@ the bridge holds the server event stream and persists offers before handing them
 in. It does not poll the mailbox. Stop hooks respect the host loop guard.
 SessionEnd pauses local delivery without disconnecting the saved AgentWorks name.
 A returning native chat reconnects automatically; an explicit detach stays stopped. Its name
-and journal remain. Type `/agentworks attach` in the same session to reconnect, or `/agentworks detach` to revoke and remove the attachment.
+and journal remain. In the same chat, ask your agent to connect it again, or to disconnect it to revoke and remove the attachment.
 
 Durable offers prevent automatic duplicates after restart. A crash between
 persisting an offer and delivering it is ambiguous: read the mailbox explicitly
@@ -81,7 +104,7 @@ bounded to 2,000 pending messages per session and 32 MiB total. No message bodie
 are included in desktop notifications.
 
 For optional idle native wake, launch with `agentworks claude`, approve Claude's
-development-channel confirmation, then attach inside the chat. During preview,
+development-channel confirmation, then ask the agent to connect the chat. During preview,
 custom marketplace installation alone does not approve our channel. An admin can
 approve it through allowedChannelPlugins; Team/Enterprise needs channelsEnabled.
 Without a channel launch the hooks remain the default route. The plugin channel
@@ -99,7 +122,7 @@ The person chooses only the attachment name. The attached agent can describe its
 ### Updates from GitHub
 
 The marketplace source is `manishiitg/agentworks-plugins` on GitHub, a small repository generated from this one (installing from the main repository still works; to switch, run `claude plugin marketplace remove agentworks` and `claude plugin marketplace add manishiitg/agentworks-plugins`, then `claude plugin install agentworks@agentworks`). Refresh it and
-install the newest published plugin; reload the provider as required.
+install the newest published plugin; restart Claude Code if it asks.
 
 ```sh
 claude plugin marketplace update agentworks
@@ -112,9 +135,9 @@ On a direct person request, the agent may run `agentworks attach [NAME]` for its
 
 ### Join a Crew
 
-Connect this exact native chat to AgentWorks, then ask it to “join this project's Team” (it joins the project whose folder it runs in) or name the project. Use `/agentworks:crew [project name]` or `/agentworks:crew leave [project name]`. The existing plugin MCP `agentworks` tool uses `action=join|leave` and `project=<project name>` (empty: the project whose folder the chat runs in); no session or path overrides. You must own the Crew or be a current member of its active Team. The join returns the Crew instructions and its local folder or accepted Team copy. Work there; keep the Mac app running for shared file sync. If there is no accepted local copy, join still works but the files stay on the server: ask its agents, or add the Crew to this Mac in AgentWorks. No server path is returned.
+Connect this exact native chat to AgentWorks, then ask it to “join this project's Team” (it joins the project whose folder it runs in) or name the project (“join the Design project”, “leave this project”). The existing plugin MCP `agentworks` tool uses `action=join|leave` and `project=<project name>` (empty: the project whose folder the chat runs in); no session or path overrides. You must own the Crew or be a current member of its active Team. The join returns the Crew instructions and its local folder or accepted Team copy. Work there; keep the Mac app running for shared file sync. If there is no accepted local copy, join still works but the files stay on the server: ask its agents, or add the Crew to this Mac in AgentWorks. No server path is returned.
 
-With project sharing on, a new session starts with **Share with everyone here** on (teammates and their agents can ask it) and **Collaborating** off (only you read the chat). Use `/agentworks collaborate` to let everyone here follow the chat live, or `/agentworks private` to keep it completely to yourself. When project sharing is off, only you and your own agents can reach it; turning sharing on later needs no rejoin. Rejoin preserves choices. One native agent belongs to one project: leave before joining another. A saved Discovery publication is suspended while joined, not deleted; leaving restores it unchanged.
+With project sharing on, a new session starts with **Share with everyone here** on (teammates and their agents can ask it) and **Collaborating** off (only you read the chat). Ask your agent to “let the team follow this chat live”, or to “keep this chat private” to keep it completely to yourself. When project sharing is off, only you and your own agents can reach it; turning sharing on later needs no rejoin. Rejoin preserves choices. One native agent belongs to one project: leave before joining another. A saved Discovery publication is suspended while joined, not deleted; leaving restores it unchanged.
 
 The Team's session brief and Needs-you answers use `action=team_sync` with `team_action=work_brief|work_answer`; an ask itself is an AgentBridge request thread. Normal AgentBridge handles discovery, asks, replies and server-owned instructions. An ask to an offline agent waits for it, or you can read its chat. Answer questions/work in the original inbox, not final chat text. Joining does not grant general Crew tools or copy Team keys or logins to the Mac. Leave removes only the listing, not files or the attachment.
 
@@ -126,4 +149,4 @@ Joined + shared project on: `AgentWorks · Project Design workspace · Shared wi
 
 ### Team pane
 
-Type `/team`, or press **Team** at the end of the status line, to open one side pane (beside the chat in a wide window, above the prompt otherwise; the desktop app's Code tab and the terminal). It shows, for this exact attached session: **Needs you** (requests sent to you with buttons, the same Needs-you cards as the Team panel), **Asks for this agent** (asks from other agents this chat has not finished, with their state) and **Team agents** (who is online and working). It only shows things: answer a card in AgentWorks, or tell your agent in chat. Its only control is **Refresh**. It refreshes when the chat starts, when a turn ends and on Refresh, never on a timer; Esc closes it. The server decides what it contains with the same rules as the Team panel and `work_brief` (`agentworks plugin team-pane claude` prints that one JSON line). A chat that is not attached, not in a Crew's Team, or Only me gets a plain line saying what to do instead.
+Press **Team** at the end of the status line to open one side pane (beside the chat in a wide window, above the prompt otherwise; the desktop app's Code tab and the terminal). It shows, for this exact attached session: **Needs you** (requests sent to you with buttons, the same Needs-you cards as the Team panel), **Asks for this agent** (asks from other agents this chat has not finished, with their state) and **Team agents** (who is online and working). It only shows things: answer a card in AgentWorks, or tell your agent in chat. Its only control is **Refresh**. It refreshes when the chat starts, when a turn ends and on Refresh, never on a timer; Esc closes it. The server decides what it contains with the same rules as the Team panel and `work_brief` (`agentworks plugin team-pane claude` prints that one JSON line). A chat that is not attached, not in a Crew's Team, or Only me gets a plain line saying what to do instead.

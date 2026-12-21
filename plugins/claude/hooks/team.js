@@ -139,7 +139,7 @@ const ACCESS_LABEL = { collaborate: 'Collaborate', view: 'View', ask: 'Ask' };
 
 export function teamSections(d) {
   if (!d || d.failed) return { notice: ['Couldn’t reach the AgentWorks app.', 'Open the AgentWorks app on this Mac, then press Refresh. Your chat keeps working meanwhile.'], aiTeammates: [] };
-  if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Type /agentworks attach to connect it. Then the people and agents in your project show here.'], aiTeammates: [] };
+  if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Ask your agent to connect this chat to AgentWorks. Then the people and agents in your project show here.'], aiTeammates: [] };
   const aiTeammates = (d.ai_teammates || []).map(a => ({
     id: String(a.id || ''), name: clean(a.name, 60), person: clean(a.person, 40), project: clean(a.project, 60),
     access: ACCESS_LABEL[a.access] || 'Ask', online: a.online !== false, purpose: clean(a.purpose, 300),
@@ -147,7 +147,7 @@ export function teamSections(d) {
   }));
   if (!d.crew_name) return { notice: ['This chat isn’t in a shared project yet.', 'Ask your agent to join your project. Then what’s waiting shows here.'], aiTeammates };
   if (!d.team_on) return { notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates };
-  if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Type /agentworks share here (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates };
+  if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates };
   const needs = (d.needs || []).map(n => ({
     title: titled(n.ref, n.line),
     meta: 'From ' + (n.mine ? 'your ' : n.person ? clean(n.person, 40) + '’s ' : '') + clean(n.agent, 60) + ' · ' + ago(n.at) + ' · answer in AgentWorks',
