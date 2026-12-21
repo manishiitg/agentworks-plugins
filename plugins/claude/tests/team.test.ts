@@ -87,7 +87,14 @@ test('Unjoined Team pane shows org Teams, AI Teammates, Needs you, and 1-click p
       { id: 'brain:acme/handbook', kind: 'brain', title: 'acme/handbook', state: 'available', local_copy: true, action: 'use_here' },
     ],
   });
-  on('process.run', ($, e) => ({ value: { exitCode: 0, stdout: e.argv?.includes('team-pane') || JSON.stringify(e).includes('team-pane') ? UNJOINED + '\n' : '', stderr: '' } }));
+  const joins: string[] = [];
+  on('process.run', ($, e) => {
+    if (JSON.stringify(e).includes('--join')) {
+      joins.push(JSON.stringify(e));
+      return { value: { exitCode: 0, stdout: JSON.stringify({ joined: true }) + '\n', stderr: '' } };
+    }
+    return { value: { exitCode: 0, stdout: e.argv?.includes('team-pane') || JSON.stringify(e).includes('team-pane') ? UNJOINED + '\n' : '', stderr: '' } };
+  });
   on('env.get', () => ({ value: '0' }));
   on('session.id', () => ({ value: 'session-unjoined' }));
   on('command.register', () => ({ value: undefined }));
@@ -109,9 +116,18 @@ test('Unjoined Team pane shows org Teams, AI Teammates, Needs you, and 1-click p
   // Org apps, keys and Brain that are ready to use fold into one line.
   expect(await pane.find({ type: 'Button', text: '▸ 3 ready to use' })).toBeDefined();
   expect(await pane.find({ type: 'Button', text: 'STRIPE_KEY ›' })).toBeUndefined();
-  expect(await pane.find({ type: 'Text', text: 'Connect to a project (2)' })).toBeDefined();
-  expect(await pane.find({ type: 'Button', text: 'ai-work ›' })).toBeDefined();
-  expect(await pane.find({ type: 'Button', text: 'website ›' })).toBeDefined();
+  // Project names are plain text; only a separate Join button joins (a name used to be the join button).
+  expect(await pane.find({ type: 'Text', text: 'Join a project (2)' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'ai-work' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'ai-work ›' })).toBeUndefined();
+  // A press that lands while the screen is still settling (a stale click during a view switch) joins nothing.
+  const join: any = await pane.find({ type: 'Button', text: 'Join' });
+  expect(join).toBeDefined();
+  await pane.press({ key: 'join-proj-1' });
+  expect(joins).toEqual([]);
+  await new Promise(r => setTimeout(r, 900));
+  await pane.press({ key: 'join-proj-1' });
+  expect(joins.length).toBe(1);
   await pane.unmount();
 });
 

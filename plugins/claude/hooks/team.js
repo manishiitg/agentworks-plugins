@@ -15,12 +15,19 @@ let revision = 0;
 // One agent opened in the pane (its row, last messages when shared Live), or null for the list.
 let view = null; // { id, name, busy, data, used }
 let joiningId = '';
+// Joining a project is the pane's one action that changes sharing, so a press only counts on the screen it was drawn
+// for, and only once that screen has been still for a moment: a click that lands while the pane is switching views
+// (Back, Refresh, a new read) must not join whichever project row moved under the pointer (owner, 21 Dec).
+const JOIN_SETTLE_MS = 800;
+let screenKey = '';
+let screenAt = 0;
 let joinError = '';
 
-async function joinProject($, p) {
+async function joinProject($, p, drawnFor) {
   if (!p || joiningId) return;
   const target = p.id || p.name;
   if (!target) return;
+  if (drawnFor !== screenKey || Date.now() - screenAt < JOIN_SETTLE_MS) return; // a stale press from a screen being replaced
   joiningId = target;
   joinError = '';
   $.ui.invalidate('ui.render');
@@ -399,6 +406,11 @@ async function renderTeam($, e, next) {
   const rows = [];
   const heading = (label, count, color) => Text({ key: 'h-' + label, weight: 'semibold', color, children: [label + (count === undefined ? '' : ' (' + count + ')')] });
   const kitOpen = kitId && s.kit ? s.kit.find(k => k.id === kitId) : null;
+  const drawn = [view ? 'agent:' + view.id : '', kitOpen ? 'kit:' + kitOpen.id : '', s.orgView ? 'org' : 'team', readAt].join('|');
+  if (drawn !== screenKey) {
+    screenKey = drawn;
+    screenAt = Date.now();
+  }
   if (kitOpen) return Box({ flexDirection: 'column', paddingX: 1, children: renderKit($, e, kitOpen, s.crewId) });
   if (view) return Box({ flexDirection: 'column', paddingX: 1, children: renderAgent($, e, view) });
   if (busy && !data) rows.push(Text({ key: 'loading', dimColor: true, children: ['Loading your project…'] }));
@@ -433,9 +445,10 @@ async function renderTeam($, e, next) {
         kitRows($, rows, s.kit, Box, Text, Button, heading);
         rows.push(Text({ key: 'sp-okit', children: [' '] }));
       }
-      rows.push(heading('Connect to a project', s.projects && s.projects.length ? s.projects.length : undefined));
+      rows.push(heading('Join a project', s.projects && s.projects.length ? s.projects.length : undefined));
       if (joinError) rows.push(Text({ key: 'join-err', color: 'warning', wrap: 'wrap', children: [joinError] }));
       if (s.projects && s.projects.length) {
+        rows.push(Text({ key: 'join-hint', dimColor: true, wrap: 'wrap', children: ['Optional. Joining adds this chat to the project so its team can ask it.'] }));
         s.projects.forEach((p, i) => {
           const id = p.id || p.name;
           const meta = [
@@ -444,14 +457,11 @@ async function renderTeam($, e, next) {
             p.needs ? count(p.needs, 'need', 'needs') : '',
             p.online ? count(p.online, 'agent', 'agents') + ' online' : '',
           ].filter(Boolean).join(' · ');
+          // The name is plain text; only the separate Join button joins, so reading or scrolling the list never does.
           rows.push(Box({ key: 'proj-' + i, flexDirection: 'row', columnGap: 1, children: [
-            Button({
-              key: 'join-' + id,
-              label: joiningId === id ? 'Connecting…' : p.name + ' ›',
-              plain: true,
-              onPress: () => joinProject($, p),
-            }),
+            Text({ wrap: 'truncate-end', children: [p.name] }),
             ...(meta ? [Text({ dimColor: true, wrap: 'truncate-end', children: [meta] })] : []),
+            Button({ key: 'join-' + id, label: joiningId === id ? 'Joining…' : 'Join', onPress: () => joinProject($, p, drawn) }),
           ] }));
         });
       } else {
