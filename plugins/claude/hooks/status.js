@@ -33,7 +33,7 @@ async function onSessionStart($, e, next) {
   if (e.agentId === undefined) {
     readStatus($); // never holds up the chat: the chip draws when the answer comes
     await ensureWakeWatcher($);
-    await maybeAutoOpenOnNewOrg($);
+    void maybeAutoOpenOnNewOrg($); // reads the server: never holds up the chat's start
   }
   return next(e);
 }
@@ -49,7 +49,7 @@ async function onTurnStart($, e, next) {
 async function onTurnComplete($, e, next) {
   if (e.agentId === undefined) {
     readStatus($);
-    await refreshTeam($);
+    void refreshTeam($); // turn.complete must return before the next queued turn can start
     retryPendingWakes($);
     await ensureWakeWatcher($);
   }

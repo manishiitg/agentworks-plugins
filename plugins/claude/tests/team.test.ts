@@ -1,6 +1,6 @@
 import { expect, test } from 'claude-code/testing';
 import { chipLabel } from '../hooks/status.js';
-import { connectApp, fillKit } from '../hooks/team.js';
+import { askLine, connectApp, fillKit } from '../hooks/team.js';
 
 const at = new Date(Date.now() - 12 * 60000).toISOString();
 const PANE = JSON.stringify({
@@ -79,10 +79,10 @@ test('Team pane: AI Teammates, Keys, Watchers, People folded per person, Recomme
     // Pressing a name puts an ask in the chat box; no chat view opens and nothing else is read.
     const before = runs.length;
     await pane.press({ key: 'ask-p:Bob|b-1' });
-    expect(filled.at(-1)).toBe('Ask builder: ');
+    expect(filled.at(-1)).toBe('Ask Bob’s builder: ');
     expect(runs.length).toBe(before);
     await pane.press({ key: 'ai-ask-0' });
-    expect(filled.at(-1)).toBe('Ask Deploy Helper: ');
+    expect(filled.at(-1)).toBe('Ask Alice’s Deploy Helper: ');
     await pane.redraw();
     expect(await pane.find({ type: 'Button', text: 'Refresh' })).toBeDefined();
     expect(await pane.find({ type: 'Button', text: '‹ People' })).toBeUndefined();
@@ -102,8 +102,9 @@ test('Unjoined Team pane shows org Teams, AI Teammates, keys, and 1-click projec
       { id: 'ai:p-2:mine', mine: true, name: 'My Docs Bot', person: 'You', project: 'Docs', access: 'collaborate', online: true },
     ],
     projects: [
-      { id: 'proj-1', name: 'ai-work', team: 'Engineering', this_folder: true, online: 2 },
+      { id: 'proj-1', name: 'ai-work', team: 'Engineering', this_folder: true, online: 2, mine: true },
       { id: 'proj-2', name: 'website', team: 'Product', online: 1 },
+      { id: 'proj-3', name: 'docs', mine: true },
     ],
     kit: [
       { id: 'org_app:Zendesk', kind: 'connect_app', title: 'Zendesk', state: 'available', action: 'use_here' },
@@ -141,8 +142,12 @@ test('Unjoined Team pane shows org Teams, AI Teammates, keys, and 1-click projec
   expect(await pane.find({ type: 'Text', text: 'Watchers' })).toBeUndefined();
   expect(await pane.find({ type: 'Button', text: '+ Watch a Slack channel' })).toBeUndefined();
   // Project names are plain text; only a separate Join button joins (a name used to be the join button).
-  expect(await pane.find({ type: 'Text', text: 'Join a project (2)' })).toBeDefined();
+  // This folder's project shows; the rest fold into one line, the person's own first (twenty Join buttons filled the pane).
   expect(await pane.find({ type: 'Text', text: 'ai-work' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'website' })).toBeUndefined();
+  await pane.press({ key: 'projects' });
+  await pane.redraw();
+  for (const text of ['Your projects', 'docs', 'Shared with you', 'website']) expect(await pane.find({ type: 'Text', text })).toBeDefined();
   expect(await pane.find({ type: 'Button', text: 'ai-work ›' })).toBeUndefined();
   // A press that lands while the screen is still settling (a stale click during a view switch) joins nothing.
   const join: any = await pane.find({ type: 'Button', text: 'Join' });
@@ -152,6 +157,49 @@ test('Unjoined Team pane shows org Teams, AI Teammates, keys, and 1-click projec
   await new Promise(r => setTimeout(r, 900));
   await pane.press({ key: 'join-proj-1' });
   expect(joins.length).toBe(1);
+  await pane.unmount();
+});
+
+// Two agents with one name made "Ask builder: " reach either of them.
+test('askLine says whose agent it is and adds the address only when a name is ambiguous', () => {
+  const mine = { name: 'builder', mine: true, person: '', address: 'agent:me/1' };
+  const bobs = { name: 'builder', person: 'Bob', address: 'agent:bob/1' };
+  const bobs2 = { name: 'Builder', person: 'Bob', address: 'agent:bob/2' };
+  expect(askLine(mine, [mine])).toBe('Ask builder: ');
+  expect(askLine(mine, [mine, bobs])).toBe('Ask builder (agent:me/1): ');
+  expect(askLine(bobs, [mine, bobs])).toBe('Ask Bob’s builder: ');
+  expect(askLine(bobs, [bobs, bobs2])).toBe('Ask Bob’s builder (agent:bob/1): ');
+});
+
+// A slow server or a deploy restart replaced the whole pane with "Couldn’t reach the AgentWorks app", and an open pane
+// held every turn's end until its refresh came back.
+test('a failed or slow refresh keeps the last list and never holds the end of a turn', async ($, on) => {
+  let mode = 'ok';
+  on('process.run', async ($, e) => {
+    if (!JSON.stringify(e).includes('team-pane')) return { value: { exitCode: 0, stdout: '', stderr: '' } };
+    if (mode === 'slow') await new Promise(r => setTimeout(r, 600));
+    return { value: { exitCode: mode === 'ok' ? 0 : 1, stdout: mode === 'ok' ? PANE + '\n' : '', stderr: '' } };
+  });
+  on('env.get', () => ({ value: '1' }));
+  on('session.id', () => ({ value: 'session-slow' }));
+  on('command.register', () => ({ value: undefined }));
+  on('ui.open', () => ({ value: { isPlaced: true } }));
+  on('ui.invalidate', () => ({ value: undefined }));
+  on('session.start', ($, e) => e);
+  on('turn.complete', ($, e) => ({ text: e?.text ?? 'done', answer: e?.answer ?? 'done' }));
+  on('command.run', () => ({}));
+  await $.session.start({ cwd: '/tmp' });
+  await $.command.run({ command: 'agentworks', args: '' });
+  const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface: 'desktop',
+    props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
+  mode = 'slow';
+  const started = Date.now();
+  await $.turn.complete({ answer: 'ok', text: 'ok' } as any);
+  expect(Date.now() - started < 400).toBe(true);
+  await new Promise(r => setTimeout(r, 800));
+  await pane.redraw();
+  expect(await pane.find({ type: 'Text', text: 'AI Teammates (1)' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: /Couldn’t refresh/ })).toBeDefined();
   await pane.unmount();
 });
 
