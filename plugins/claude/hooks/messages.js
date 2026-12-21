@@ -61,7 +61,9 @@ export function register(on) {
   registerFork(on);
   on('ui.render', { component: 'UserMessage' }, async ($, e, next) => {
     // A pasted example at the person's prompt must keep the native rendering.
-    if (e.props.isExpanded || !['peer', 'peer-send-message'].includes(e.props.origin?.kind)) return next(e);
+    const fromAgentWorks = ['peer', 'peer-send-message'].includes(e.props.origin?.kind)
+      || (e.props.origin?.kind === 'plugin' && e.props.origin?.name === 'agentworks');
+    if (e.props.isExpanded || !fromAgentWorks) return next(e);
     const messages = parseMessages(e.props.text);
     if (!messages.length) return next(e);
     // Keep the envelope's pending/access-check notices visible.

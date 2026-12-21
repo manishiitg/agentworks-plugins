@@ -64,6 +64,9 @@ test('compact rows show person and network without interactive controls; native 
     const full = await $.ui.mount({ ...ROW, surface, props: { ...ROW.props, isExpanded: true } });
     expect(await full.find({ text: 'Native full message' })).toBeDefined();
     await full.unmount();
+    const modWake = await $.ui.mount({ ...ROW, surface, props: { ...ROW.props, origin: { kind: 'plugin', name: 'agentworks' } } });
+    expect(await modWake.find({ type: 'Text', text: 'colleague’s agent · from work' })).toBeDefined();
+    await modWake.unmount();
     const pasted = await $.ui.mount({ ...ROW, surface, props: { ...ROW.props, origin: { kind: 'composer' } } });
     expect(await pasted.find({ text: 'Native full message' })).toBeDefined();
     await pasted.unmount();

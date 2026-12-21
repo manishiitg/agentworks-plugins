@@ -1,5 +1,6 @@
 import { openTeam, refreshTeam, registerTeamCommand } from './team.js';
 import { checkFork } from './fork.js';
+import { ensureWakeWatcher, retryPendingWakes, stopWakeWatcher } from './wake.js';
 
 // Optional metadata only. Never read or render the native conversation here.
 // Anthropic mods: session/turn lifecycle + AbovePrompt, no interval or render I/O.
@@ -25,12 +26,18 @@ async function readStatus($) {
 async function onSessionStart($, e, next) {
   await registerTeamCommand($);
   await checkFork($);
-  if (e.agentId === undefined) await readStatus($);
+  if (e.agentId === undefined) {
+    await readStatus($);
+    await ensureWakeWatcher($);
+  }
   return next(e);
 }
 
 async function onTurnStart($, e, next) {
-  if (e.agentId === undefined) await readStatus($);
+  if (e.agentId === undefined) {
+    await readStatus($);
+    await ensureWakeWatcher($);
+  }
   return next(e);
 }
 
@@ -38,6 +45,8 @@ async function onTurnComplete($, e, next) {
   if (e.agentId === undefined) {
     await readStatus($);
     await refreshTeam($);
+    retryPendingWakes($);
+    await ensureWakeWatcher($);
   }
   return next(e);
 }
@@ -45,6 +54,7 @@ async function onTurnComplete($, e, next) {
 async function onSessionEnd($, e, next) {
   ++revision;
   cached = { session: '', line: '' };
+  stopWakeWatcher();
   return next(e);
 }
 
