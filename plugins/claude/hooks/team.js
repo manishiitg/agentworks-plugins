@@ -14,6 +14,25 @@ let readAt = 0;
 let revision = 0;
 // One agent opened in the pane (its row, last messages when shared Live), or null for the list.
 let view = null; // { id, name, busy, data, used }
+let joiningId = '';
+let joinError = '';
+
+async function joinProject($, p) {
+  if (!p || joiningId) return;
+  const target = p.id || p.name;
+  if (!target) return;
+  joiningId = target;
+  joinError = '';
+  $.ui.invalidate('ui.render');
+  const r = await readPane($, ['--join', target], 18000);
+  joiningId = '';
+  if (r && r.joined) {
+    await refreshTeam($);
+    return;
+  }
+  joinError = clean((r && r.error) || 'Couldn’t connect this chat to ' + (p.name || 'that project') + '.', 220);
+  $.ui.invalidate('ui.render');
+}
 
 export async function refreshTeam($) {
   if (!open) return;
@@ -141,17 +160,22 @@ export function teamSections(d) {
   if (!d || d.failed) return { notice: ['Couldn’t reach the AgentWorks app.', 'Open the AgentWorks app on this Mac, then press Refresh. Your chat keeps working meanwhile.'], aiTeammates: [] };
   if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Ask your agent to connect this chat to AgentWorks. Then the people and agents in your project show here.'], aiTeammates: [] };
   const aiTeammates = (d.ai_teammates || []).map(a => ({
-    id: String(a.id || ''), name: clean(a.name, 60), person: clean(a.person, 40), project: clean(a.project, 60),
+    id: String(a.id || ''), mine: !!a.mine, name: clean(a.name, 60), person: clean(a.person, 40), project: clean(a.project, 60),
     access: ACCESS_LABEL[a.access] || 'Ask', online: a.online !== false, purpose: clean(a.purpose, 300),
     address: clean(a.address, 120), examples: (a.examples || []).slice(0, 5).map(x => clean(x, 160)).filter(Boolean),
   }));
-  if (!d.crew_name) return { notice: ['This chat isn’t in a shared project yet.', 'Ask your agent to join your project. Then what’s waiting shows here.'], aiTeammates };
-  if (!d.team_on) return { notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates };
-  if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates };
   const needs = (d.needs || []).map(n => ({
     title: titled(n.ref, n.line),
     meta: 'From ' + (n.mine ? 'your ' : n.person ? clean(n.person, 40) + '’s ' : '') + clean(n.agent, 60) + ' · ' + ago(n.at) + ' · answer in AgentWorks',
   }));
+  const orgTeams = (d.org_teams || []).map(t => clean(t, 60)).filter(Boolean);
+  const projects = (d.projects || []).map(p => ({
+    id: String(p.id || ''), name: clean(p.name, 80), team: clean(p.team, 60),
+    thisFolder: !!p.this_folder, needs: Number(p.needs) || 0, online: Number(p.online) || 0,
+  })).filter(p => p.id || p.name);
+  if (!d.crew_name) return { orgView: true, orgTeams, projects, needs, aiTeammates };
+  if (!d.team_on) return { notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates };
+  if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates };
   const asks = (d.asks || []).map(a => ({
     title: titled(a.ref, a.title),
     state: ASK_STATE[a.state] || 'Open',
@@ -252,19 +276,59 @@ async function renderTeam($, e, next) {
   if (view) return Box({ flexDirection: 'column', paddingX: 1, children: renderAgent($, e, view) });
   if (busy && !data) rows.push(Text({ key: 'loading', dimColor: true, children: ['Loading your project…'] }));
   else {
-    // AI Teammates first (#9576): they belong to the person, not a single project, so they show even before joining one.
+    // AI Teammates first (#9576, #9755): they belong to the person's org/Teams, so they show even before joining a project.
+    if (s.orgView) {
+      rows.push(Text({ key: 'org-h', weight: 'semibold', wrap: 'wrap', children: ['Connected to AgentWorks'] }));
+      if (s.orgTeams && s.orgTeams.length) {
+        rows.push(Text({ key: 'org-teams', dimColor: true, wrap: 'wrap', children: ['Teams: ' + s.orgTeams.join(', ')] }));
+      }
+      rows.push(Text({ key: 'sp-org', children: [' '] }));
+    }
     if (s.aiTeammates && s.aiTeammates.length) {
       rows.push(heading('AI Teammates', s.aiTeammates.length));
       s.aiTeammates.forEach((a, i) => rows.push(Box({ key: 'ai-' + i, flexDirection: 'row', columnGap: 1, children: [
         Text({ color: a.online ? 'success' : undefined, dimColor: !a.online, children: [a.online ? '●' : '○'] }),
         a.id ? Button({ key: 'aiopen-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
-        Text({ dimColor: true, wrap: 'truncate-end', children: [[a.person, a.access].filter(Boolean).join(' · ')] }),
+        Text({ dimColor: true, wrap: 'truncate-end', children: [[a.mine ? 'Yours' : a.person, a.access].filter(Boolean).join(' · ')] }),
       ] })));
       rows.push(Text({ key: 'sp-ai', children: [' '] }));
     }
-    if (s.notice) {
-      rows.push(Text({ key: 'n1', weight: 'semibold', children: [s.notice[0]] }));
-      rows.push(Text({ key: 'n2', dimColor: true, children: [s.notice[1]] }));
+    if (s.orgView) {
+      if (s.needs && s.needs.length) {
+        rows.push(heading('Needs you', s.needs.length, 'warning'));
+        s.needs.forEach((n, i) => rows.push(Box({ key: 'oneed' + i, flexDirection: 'column', children: [
+          Text({ wrap: 'truncate-end', children: [n.title] }),
+          Text({ dimColor: true, wrap: 'truncate-end', children: [n.meta] }),
+        ] })));
+        rows.push(Text({ key: 'sp-oneeds', children: [' '] }));
+      }
+      rows.push(heading('Connect to a project', s.projects && s.projects.length ? s.projects.length : undefined));
+      if (joinError) rows.push(Text({ key: 'join-err', color: 'warning', wrap: 'wrap', children: [joinError] }));
+      if (s.projects && s.projects.length) {
+        s.projects.forEach((p, i) => {
+          const id = p.id || p.name;
+          const meta = [
+            p.thisFolder ? 'this folder' : '',
+            p.team && p.team.toLowerCase() !== p.name.toLowerCase() ? p.team : '',
+            p.needs ? count(p.needs, 'need', 'needs') : '',
+            p.online ? count(p.online, 'agent', 'agents') + ' online' : '',
+          ].filter(Boolean).join(' · ');
+          rows.push(Box({ key: 'proj-' + i, flexDirection: 'row', columnGap: 1, children: [
+            Button({
+              key: 'join-' + id,
+              label: joiningId === id ? 'Connecting…' : p.name + ' ›',
+              plain: true,
+              onPress: () => joinProject($, p),
+            }),
+            ...(meta ? [Text({ dimColor: true, wrap: 'truncate-end', children: [meta] })] : []),
+          ] }));
+        });
+      } else {
+        rows.push(Text({ key: 'proj-0', dimColor: true, wrap: 'wrap', children: ['Not in a shared project yet. Ask your agent to join a project when you’re ready.'] }));
+      }
+    } else if (s.notice) {
+      rows.push(Text({ key: 'n1', weight: 'semibold', wrap: 'wrap', children: [s.notice[0]] }));
+      rows.push(Text({ key: 'n2', dimColor: true, wrap: 'wrap', children: [s.notice[1]] }));
     } else {
     rows.push(heading('Needs you', s.needs.length, s.needs.length ? 'warning' : undefined));
     if (!s.needs.length) rows.push(Text({ key: 'n0', dimColor: true, children: ['Nothing needs you.'] }));
@@ -374,7 +438,7 @@ function renderAgent($, e, v) {
   rows.push(Text({ key: 'name', weight: 'semibold', children: [clean(a.name, 60)] }));
   rows.push(Text({ key: 'meta', dimColor: true, wrap: 'wrap', children: [
     isAITeammate
-      ? [a.person ? clean(a.person, 40) + '’s AI Teammate' : 'AI Teammate', accessLabel, a.project ? clean(a.project, 60) : ''].filter(Boolean).join(' · ')
+      ? [a.mine ? 'Your AI Teammate' : (a.person ? clean(a.person, 40) + '’s AI Teammate' : 'AI Teammate'), accessLabel, a.project ? clean(a.project, 60) : ''].filter(Boolean).join(' · ')
       : (a.mine ? 'Your agent' : (clean(a.person, 40) || 'Teammate') + '’s agent') + ' · ' + statusLine(a),
   ] }));
   if (r.cli) rows.push(Text({ key: 'cli', dimColor: true, wrap: 'wrap', children: ['Runs on ' + cliTag(r.cli) + (r.model ? ' · ' + r.model : '')] }));

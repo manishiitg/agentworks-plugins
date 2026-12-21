@@ -54,6 +54,45 @@ test('Team pane shows needs, asks and agents grouped by person, without answer c
   }
 });
 
+test('Unjoined Team pane shows org Teams, AI Teammates, Needs you, and 1-click project connect', async ($, on) => {
+  const UNJOINED = JSON.stringify({
+    attached: true,
+    org_teams: ['Engineering', 'Product'],
+    ai_teammates: [
+      { id: 'ai:p-1:deploy', name: 'Deploy Helper', person: 'Alice', project: 'Release Space', access: 'ask', online: true },
+      { id: 'ai:p-2:mine', mine: true, name: 'My Docs Bot', person: 'You', project: 'Docs', access: 'collaborate', online: true },
+    ],
+    needs: [{ line: 'Approve staging release', ref: '#42', agent: 'release-bot', person: 'Alice', buttons: ['Approve'], at }],
+    projects: [
+      { id: 'proj-1', name: 'ai-work', team: 'Engineering', this_folder: true, online: 2, needs: 1 },
+      { id: 'proj-2', name: 'website', team: 'Product', online: 1 },
+    ],
+  });
+  on('process.run', ($, e) => ({ value: { exitCode: 0, stdout: e.argv?.includes('team-pane') || JSON.stringify(e).includes('team-pane') ? UNJOINED + '\n' : '', stderr: '' } }));
+  on('env.get', () => ({ value: '0' }));
+  on('session.id', () => ({ value: 'session-unjoined' }));
+  on('command.register', () => ({ value: undefined }));
+  on('ui.open', () => ({ value: { isPlaced: true } }));
+  on('ui.invalidate', () => ({ value: undefined }));
+  on('session.start', ($, e) => e);
+  on('command.run', () => ({}));
+  await $.session.start({ cwd: '/tmp' });
+  await $.command.run({ command: 'team', args: '' });
+  const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface: 'desktop',
+    props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
+  expect(await pane.find({ type: 'Text', text: 'Connected to AgentWorks' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'Teams: Engineering, Product' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'AI Teammates (2)' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'Deploy Helper ›' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'Yours · Collaborate' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'Needs you (1)' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: '#42 Approve staging release' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'Connect to a project (2)' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'ai-work ›' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'website ›' })).toBeDefined();
+  await pane.unmount();
+});
+
 test('compactStatus strips Shared with everyone here and 0 new while preserving online counts and overlaps', () => {
   expect(compactStatus('AgentWorks · Project Design workspace · Shared with everyone here · 1 person · 2 agents online · 0 new')).toBe('Design workspace · 1 person · 2 agents online');
   expect(compactStatus('AgentWorks · Project Design workspace · Shared with everyone here · ⚠ overlap: auth.go (Alex)')).toBe('Design workspace · ⚠ overlap: auth.go (Alex)');
