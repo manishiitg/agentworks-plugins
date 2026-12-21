@@ -56,6 +56,18 @@
           }
         ]
       }
+    ],
+    "PreToolUse": [
+      {
+        "matcher": "Bash",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agentworks plugin hook claude",
+            "timeout": 5
+          }
+        ]
+      }
     ]
   }
 }
