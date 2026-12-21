@@ -77,15 +77,21 @@ function backToTeam($) {
   void refreshTeam($);
 }
 
-// Puts a short note about the opened chat in the prompt box; nothing is sent for the person.
-async function useInChat($, d) {
+// Puts a short note or question about the opened agent in the prompt box; nothing is sent for the person.
+async function useInChat($, d, question) {
   const a = d.agent;
-  const who = a.mine ? 'my agent' : (a.person ? clean(a.person, 40) + '’s agent' : 'a teammate’s agent');
-  const said = (a.messages || []).slice(-3).map(m => (m.role === 'user' ? 'Asked: ' : 'Said: ') + clean(m.text, 240));
-  if (!said.length && a.doing) said.push('Working on: ' + clean(a.doing, 160));
-  if (!said.length && a.last) said.push('Last message: ' + clean(a.last, 240));
-  const last = said.join(' / ');
-  const text = 'About “' + clean(a.name, 60) + '” (' + who + ', ' + statusLine(a) + ')' + (last ? ': ' + last : '') + ' ';
+  let text = '';
+  if (a.kind === 'ai_teammate') {
+    const addr = a.address ? ' (' + clean(a.address, 120) + ')' : '';
+    text = 'Ask “' + clean(a.name, 60) + '”' + addr + (question ? ': ' + clean(question, 240) : ': ');
+  } else {
+    const who = a.mine ? 'my agent' : (a.person ? clean(a.person, 40) + '’s agent' : 'a teammate’s agent');
+    const said = (a.messages || []).slice(-3).map(m => (m.role === 'user' ? 'Asked: ' : 'Said: ') + clean(m.text, 240));
+    if (!said.length && a.doing) said.push('Working on: ' + clean(a.doing, 160));
+    if (!said.length && a.last) said.push('Last message: ' + clean(a.last, 240));
+    const last = said.join(' / ');
+    text = 'About “' + clean(a.name, 60) + '” (' + who + ', ' + statusLine(a) + ')' + (last ? ': ' + last : '') + ' ';
+  }
   try {
     const filled = await $.prompt.fill({ text, mode: 'append' });
     if (view && filled && filled.isFilled !== false) view = { ...view, used: true };
@@ -129,12 +135,19 @@ const clean = (s, max = 200) => {
 };
 const titled = (ref, title) => (/^#\d+$/.test(ref || '') ? ref + ' ' : '') + clean(title);
 
+const ACCESS_LABEL = { collaborate: 'Collaborate', view: 'View', ask: 'Ask' };
+
 export function teamSections(d) {
-  if (!d || d.failed) return { notice: ['Couldn’t reach the AgentWorks app.', 'Open the AgentWorks app on this Mac, then press Refresh. Your chat keeps working meanwhile.'] };
-  if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Type /agentworks attach to connect it. Then the people and agents in your project show here.'] };
-  if (!d.crew_name) return { notice: ['This chat isn’t in a shared project yet.', 'Ask your agent to join your project. Then what’s waiting shows here.'] };
-  if (!d.team_on) return { notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'] };
-  if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Type /agentworks share here (or share it from the People page in AgentWorks) to see everyone here.'] };
+  if (!d || d.failed) return { notice: ['Couldn’t reach the AgentWorks app.', 'Open the AgentWorks app on this Mac, then press Refresh. Your chat keeps working meanwhile.'], aiTeammates: [] };
+  if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Type /agentworks attach to connect it. Then the people and agents in your project show here.'], aiTeammates: [] };
+  const aiTeammates = (d.ai_teammates || []).map(a => ({
+    id: String(a.id || ''), name: clean(a.name, 60), person: clean(a.person, 40), project: clean(a.project, 60),
+    access: ACCESS_LABEL[a.access] || 'Ask', online: a.online !== false, purpose: clean(a.purpose, 300),
+    address: clean(a.address, 120), examples: (a.examples || []).slice(0, 5).map(x => clean(x, 160)).filter(Boolean),
+  }));
+  if (!d.crew_name) return { notice: ['This chat isn’t in a shared project yet.', 'Ask your agent to join your project. Then what’s waiting shows here.'], aiTeammates };
+  if (!d.team_on) return { notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates };
+  if (!d.in_team) return { notice: ['This agent isn’t shared with everyone in this project.', 'Type /agentworks share here (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates };
   const needs = (d.needs || []).map(n => ({
     title: titled(n.ref, n.line),
     meta: 'From ' + (n.mine ? 'your ' : n.person ? clean(n.person, 40) + '’s ' : '') + clean(n.agent, 60) + ' · ' + ago(n.at) + ' · answer in AgentWorks',
@@ -174,7 +187,7 @@ export function teamSections(d) {
   const online = groups.reduce((n, g) => n + g.agents.filter(a => a.online).length, 0);
   // Working now across every Team member first; the groups below list the rest.
   const working = groups.flatMap(g => g.agents.filter(a => a.busy).map(a => ({ ...a, who: g.who })));
-  return { crew: clean(d.crew_name, 80), needs, asks, groups, online, peopleOnline, kit, working };
+  return { crew: clean(d.crew_name, 80), needs, asks, groups, online, peopleOnline, kit, working, aiTeammates };
 }
 
 // A small mark per program, so a long list shows at a glance which agent runs on what.
@@ -210,6 +223,7 @@ export function chatLines(text) {
 const NOTE = {
   not_live: 'This chat isn’t shared with everyone in this project, so only its status shows here. Its owner can share it from the People page in AgentWorks.',
   open_in_app: 'No chat to show: it isn’t shared with you, it’s empty, or its Mac is off. Open it in AgentWorks, or ask it from your chat.',
+  ai_teammate: 'Online AI Teammate. Ask it from your chat here, or open it in AgentWorks.',
   unavailable: 'Couldn’t read this chat right now. Its Mac may be off; try again later.',
 };
 
@@ -237,10 +251,21 @@ async function renderTeam($, e, next) {
   if (kitOpen) return Box({ flexDirection: 'column', paddingX: 1, children: renderKit($, e, kitOpen) });
   if (view) return Box({ flexDirection: 'column', paddingX: 1, children: renderAgent($, e, view) });
   if (busy && !data) rows.push(Text({ key: 'loading', dimColor: true, children: ['Loading your project…'] }));
-  else if (s.notice) {
-    rows.push(Text({ key: 'n1', weight: 'semibold', children: [s.notice[0]] }));
-    rows.push(Text({ key: 'n2', dimColor: true, children: [s.notice[1]] }));
-  } else {
+  else {
+    // AI Teammates first (#9576): they belong to the person, not a single project, so they show even before joining one.
+    if (s.aiTeammates && s.aiTeammates.length) {
+      rows.push(heading('AI Teammates', s.aiTeammates.length));
+      s.aiTeammates.forEach((a, i) => rows.push(Box({ key: 'ai-' + i, flexDirection: 'row', columnGap: 1, children: [
+        Text({ color: a.online ? 'success' : undefined, dimColor: !a.online, children: [a.online ? '●' : '○'] }),
+        a.id ? Button({ key: 'aiopen-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
+        Text({ dimColor: true, wrap: 'truncate-end', children: [[a.person, a.access].filter(Boolean).join(' · ')] }),
+      ] })));
+      rows.push(Text({ key: 'sp-ai', children: [' '] }));
+    }
+    if (s.notice) {
+      rows.push(Text({ key: 'n1', weight: 'semibold', children: [s.notice[0]] }));
+      rows.push(Text({ key: 'n2', dimColor: true, children: [s.notice[1]] }));
+    } else {
     rows.push(heading('Needs you', s.needs.length, s.needs.length ? 'warning' : undefined));
     if (!s.needs.length) rows.push(Text({ key: 'n0', dimColor: true, children: ['Nothing needs you.'] }));
     s.needs.forEach((n, i) => rows.push(Box({ key: 'need' + i, flexDirection: 'column', children: [
@@ -299,6 +324,7 @@ async function renderTeam($, e, next) {
         ...([cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line.replace(/ · Idle$/, '') : ''].some(Boolean) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [[cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line.replace(/ · Idle$/, '') : ''].filter(Boolean).join(' · ')] })] : []),
       ] })));
     });
+    }
   }
   rows.push(Text({ key: 'sp3', children: [' '] }));
   rows.push(Box({ key: 'foot', flexDirection: 'row', columnGap: 2, children: [
@@ -342,12 +368,25 @@ function renderAgent($, e, v) {
     return rows;
   }
   const a = d.agent;
-  rows.push(Text({ key: 'name', weight: 'semibold', children: [clean(a.name, 60)] }));
-  rows.push(Text({ key: 'meta', dimColor: true, wrap: 'wrap', children: [(a.mine ? 'Your agent' : (clean(a.person, 40) || 'Teammate') + '’s agent') + ' · ' + statusLine(a)] }));
   const r = v.row || {};
+  const isAITeammate = a.kind === 'ai_teammate';
+  const accessLabel = ACCESS_LABEL[a.access] || r.access || '';
+  rows.push(Text({ key: 'name', weight: 'semibold', children: [clean(a.name, 60)] }));
+  rows.push(Text({ key: 'meta', dimColor: true, wrap: 'wrap', children: [
+    isAITeammate
+      ? [a.person ? clean(a.person, 40) + '’s AI Teammate' : 'AI Teammate', accessLabel, a.project ? clean(a.project, 60) : ''].filter(Boolean).join(' · ')
+      : (a.mine ? 'Your agent' : (clean(a.person, 40) || 'Teammate') + '’s agent') + ' · ' + statusLine(a),
+  ] }));
   if (r.cli) rows.push(Text({ key: 'cli', dimColor: true, wrap: 'wrap', children: ['Runs on ' + cliTag(r.cli) + (r.model ? ' · ' + r.model : '')] }));
-  if (r.purpose) rows.push(Text({ key: 'purpose', wrap: 'wrap', children: [r.purpose] }));
+  const purpose = clean(a.purpose || r.purpose, 300);
+  if (purpose) rows.push(Text({ key: 'purpose', wrap: 'wrap', children: [purpose] }));
   rows.push(Text({ key: 'sp', children: [' '] }));
+  const examples = (a.examples && a.examples.length ? a.examples : r.examples) || [];
+  if (isAITeammate && examples.length) {
+    rows.push(Text({ key: 'ex-h', weight: 'semibold', children: ['Suggested questions'] }));
+    examples.slice(0, 5).forEach((ex, i) => rows.push(Button({ key: 'ex-' + i, label: clean(ex, 160) + ' ›', plain: true, onPress: () => useInChat($, d, ex) })));
+    rows.push(Text({ key: 'sp-ex', children: [' '] }));
+  }
   (a.messages || []).forEach((m, i) => rows.push(Box({ key: 'm' + i, flexDirection: 'column', marginBottom: 1, children: [
     Text({ weight: m.role === 'user' ? undefined : 'semibold', dimColor: m.role === 'user', children: [m.role === 'user' ? (a.mine ? 'You' : 'Asked') : clean(a.name, 40)] }),
     ...chatLines(m.text).map((line, j) => Text({ key: 'l' + j, wrap: 'wrap', dimColor: line.dim, children: [line.text] })),
@@ -365,8 +404,8 @@ function renderAgent($, e, v) {
   else if (a.mine && a.note === 'open_in_app') rows.push(Text({ key: 'note', dimColor: true, wrap: 'wrap', children: ['Couldn’t read this chat from your Mac just now. Press ‹ People and open it again, or open it in AgentWorks.'] }));
   else rows.push(Text({ key: 'note', dimColor: true, wrap: 'wrap', children: [NOTE[a.note] || 'No messages to show yet.'] }));
   rows.push(Text({ key: 'sp2', children: [' '] }));
-  rows.push(Button({ key: 'use', label: 'Use in this chat', onPress: () => useInChat($, d) }));
-  rows.push(Text({ key: 'use2', dimColor: true, wrap: 'wrap', children: [v.used ? 'Added to your prompt box. Edit it or press Enter.' : 'Puts a short note about this chat in your prompt box. You press Enter.'] }));
+  rows.push(Button({ key: 'use', label: isAITeammate ? 'Ask in this chat' : 'Use in this chat', onPress: () => useInChat($, d) }));
+  rows.push(Text({ key: 'use2', dimColor: true, wrap: 'wrap', children: [v.used ? 'Added to your prompt box. Edit it or press Enter.' : (isAITeammate ? 'Puts an ask line in your prompt box. You press Enter.' : 'Puts a short note about this chat in your prompt box. You press Enter.')] }));
   if (a.can_fork) {
     rows.push(Text({ key: 'sp3', children: [' '] }));
     rows.push(Button({ key: 'fork', label: v.fork === 'working' ? 'Starting the copy…' : v.fork === 'done' ? 'Copying to your Mac' : 'Fork to my Mac', onPress: () => forkToMac($, d) }));

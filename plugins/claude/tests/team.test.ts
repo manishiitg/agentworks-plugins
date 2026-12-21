@@ -14,6 +14,9 @@ const PANE = JSON.stringify({
     { id: 'a-own', mine: true, name: 'my-helper', kind: 'agent', online: false, offline_line: 'Offline for 12 minutes' },
     { id: 'a-1', name: 'reviewer', person: 'Owner', kind: 'agent', online: true, activity: 'running' },
   ],
+  ai_teammates: [
+    { id: 'ai:p-priv:deploy', name: 'Deploy Helper', person: 'Alice', project: 'Release Space', access: 'collaborate', online: true, purpose: 'Ships staging builds', address: 'agent:alice/chat-1234', examples: ['What failed in staging?'] },
+  ],
 });
 
 // #3357: the Team pane only shows what the app returns, grouped by person; no answer/reply/done controls.
@@ -31,6 +34,9 @@ test('Team pane shows needs, asks and agents grouped by person, without answer c
   for (const surface of ['terminal', 'desktop'] as const) {
     const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface,
       props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
+    expect(await pane.find({ type: 'Text', text: 'AI Teammates (1)' })).toBeDefined();
+    expect(await pane.find({ type: 'Button', text: 'Deploy Helper ›' })).toBeDefined();
+    expect(await pane.find({ type: 'Text', text: 'Alice · Collaborate' })).toBeDefined();
     expect(await pane.find({ type: 'Text', text: '#12 Review the mockup' })).toBeDefined();
     expect(await pane.find({ type: 'Text', text: 'Teammate’s website-agent' })).toBeDefined();
     expect(await pane.find({ type: 'Text', text: 'Fix helper rows' })).toBeDefined();
