@@ -1,5 +1,5 @@
 import { expect, test } from 'claude-code/testing';
-import { compactStatus } from '../hooks/status.js';
+import { chipLabel } from '../hooks/status.js';
 import { connectApp, fillKit } from '../hooks/team.js';
 
 const at = new Date(Date.now() - 12 * 60000).toISOString();
@@ -105,11 +105,13 @@ test('Unjoined Team pane shows org Teams, AI Teammates, Needs you, and 1-click p
   await pane.unmount();
 });
 
-test('compactStatus strips Shared with everyone here and 0 new while preserving online counts and overlaps', () => {
-  expect(compactStatus('AgentWorks · Project Design workspace · Shared with everyone here · 1 person · 2 agents online · 0 new')).toBe('Design workspace · 1 person · 2 agents online');
-  expect(compactStatus('AgentWorks · Project Design workspace · Shared with everyone here · ⚠ overlap: auth.go (Alex)')).toBe('Design workspace · ⚠ overlap: auth.go (Alex)');
-  expect(compactStatus('AgentWorks · Project Design workspace · Shared with team · 2 agents online · 1 new')).toBe('Design workspace · 2 agents online · 1 new');
-  expect(compactStatus('AgentWorks · Project Design workspace · Not shared')).toBe('Design workspace · Not shared');
+// The chip above the prompt keeps only AgentWorks, the project and what needs the person (owner, 21 Dec).
+test('chipLabel keeps the project and what needs you, drops sharing and online counts', () => {
+  expect(chipLabel('AgentWorks · connected')).toBe('AgentWorks');
+  expect(chipLabel('AgentWorks · connected · 2 asks')).toBe('AgentWorks · 2 asks');
+  expect(chipLabel('AgentWorks · Project Design workspace · Shared with everyone here · 1 person · 2 agents online · 0 new')).toBe('AgentWorks · Design workspace');
+  expect(chipLabel('AgentWorks · Project Design workspace · Shared with everyone here · ⚠ overlap: auth.go (Alex)')).toBe('AgentWorks · Design workspace · ⚠ overlap: auth.go (Alex)');
+  expect(chipLabel('AgentWorks · Project Design workspace · Not shared · 1 new')).toBe('AgentWorks · Design workspace · 1 new');
 });
 
 test('fillKit submits Recommended action via $.prompt.submit and falls back to $.prompt.fill on drop', async ($, on) => {
@@ -119,32 +121,36 @@ test('fillKit submits Recommended action via $.prompt.submit and falls back to $
   on('ui.invalidate', () => ({ value: undefined }));
   on('prompt.submit', (_$, e: any) => {
     submitted.push(e.text);
-    return { value: dropNext ? { drop: dropNext } : {} };
+    return dropNext ? { drop: dropNext } : { text: e.text };
   });
   on('prompt.fill', (_$, e: any) => {
     filled.push(e.text);
-    return { value: { isFilled: true } };
+    return { isFilled: true };
   });
 
-  await fillKit($, { title: 'Zendesk', prompt: 'Use Zendesk from AgentWorks.' });
+  // fillKit is called with the hooks' $; the test $ has no ui.invalidate, so hand it only what fillKit uses.
+  const kit$: any = { prompt: { submit: (a: any) => $.prompt.submit(a), fill: (a: any) => $.prompt.fill(a) }, ui: { invalidate() {} } };
+  await fillKit(kit$, { title: 'Zendesk', prompt: 'Use Zendesk from AgentWorks.' });
   expect(submitted).toEqual(['Use Zendesk from AgentWorks.']);
   expect(filled).toEqual([]);
 
   dropNext = 'busy';
-  await fillKit($, { title: 'Deploy skill', prompt: 'Install deploy skill.' });
+  await fillKit(kit$, { title: 'Deploy skill', prompt: 'Install deploy skill.' });
   expect(submitted).toEqual(['Use Zendesk from AgentWorks.', 'Install deploy skill.']);
   expect(filled).toEqual(['Install deploy skill.']);
 });
 
-test('connectApp invokes agentworks plugin team-pane claude --connect for browser OAuth', async ($, on) => {
+test('connectApp invokes agentworks plugin team-pane claude --connect for browser OAuth', async () => {
   const calls: string[][] = [];
-  on('ui.invalidate', () => ({ value: undefined }));
-  on('process.run', (_$, e: any) => {
-    calls.push(e.argv || []);
-    return { value: { exitCode: 0, stdout: JSON.stringify({ opened: true, connected: false, name: 'Slack', auth_url: 'https://slack.com/oauth/v2/authorize' }) + '\n', stderr: '' } };
-  });
-
-  const res: any = await connectApp($, { title: 'Slack', kind: 'connect_app', state: 'none' }, 'proj-1');
+  // connectApp only runs the CLI and redraws: a plain stand-in for $ keeps this to its own logic.
+  const app$: any = {
+    process: { run: async (argv: string[]) => {
+      calls.push(argv);
+      return { exitCode: 0, stdout: JSON.stringify({ opened: true, connected: false, name: 'Slack', auth_url: 'https://slack.example.com/oauth' }) + '\n', stderr: '' };
+    } },
+    ui: { invalidate() {} },
+  };
+  const res: any = await connectApp(app$, { title: 'Slack', kind: 'connect_app', state: 'none' }, 'proj-1');
   expect(res.opened).toBe(true);
   expect(calls[0]).toEqual(['agentworks', 'plugin', 'team-pane', 'claude', '--connect', 'Slack', '--crew-id', 'proj-1']);
 });

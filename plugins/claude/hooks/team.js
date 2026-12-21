@@ -122,19 +122,17 @@ export async function fillKit($, k) {
   const text = clean(k.prompt, 320) || ('Set up ' + clean(k.title, 160) + ' from Recommended');
   kitSubmitted = false;
   kitFilled = false;
-  // Submit directly via $.prompt.submit({ text }) when available and accepted;
-  // fall back to $.prompt.fill if submit is unavailable, throws, or drops.
-  if ($.prompt && typeof $.prompt.submit === 'function') {
-    try {
-      const result = await $.prompt.submit({ text });
-      const drop = result && typeof result.drop === 'string' ? result.drop : '';
-      if (!drop) {
-        kitSubmitted = true;
-        $.ui.invalidate('ui.render');
-        return;
-      }
-    } catch { /* fall back to filling the prompt box */ }
-  }
+  // Submit directly via $.prompt.submit({ text }); fall back to $.prompt.fill if submit throws or drops.
+  // Never read $.prompt as a value (e.g. `if ($.prompt)`): Claude Code then refuses to load the whole module.
+  try {
+    const result = await $.prompt.submit({ text });
+    const drop = result && typeof result.drop === 'string' ? result.drop : '';
+    if (!drop) {
+      kitSubmitted = true;
+      $.ui.invalidate('ui.render');
+      return;
+    }
+  } catch { /* fall back to filling the prompt box */ }
   try {
     const filled = await $.prompt.fill({ text, mode: 'append' });
     kitFilled = !(filled && filled.isFilled === false);

@@ -7,19 +7,26 @@ import { ensureWakeWatcher, retryPendingWakes, stopWakeWatcher } from './wake.js
 let cached = { session: '', line: '' };
 let revision = 0;
 
+// The CLI answers exit 0 with one line when attached, exit 0 and nothing when this chat is not attached (clear the
+// chip), and a non-zero exit when the bridge or server could not answer in time (keep the last chip: a slow server
+// or a deploy restart must not make "connected" vanish until the next turn).
 async function readStatus($) {
   const request = ++revision;
-  cached = { session: '', line: '' };
   try {
-    if (await $.env.get('AGENTWORKS_TERMINAL_STATUS') !== '0') {
+    if (await $.env.get('AGENTWORKS_TERMINAL_STATUS') === '0') {
+      cached = { session: '', line: '' };
+    } else {
       const session = await $.session.id();
-      const result = await $.process.run(['agentworks', 'plugin', 'terminal-status', 'claude'], { timeoutMs: 2500 });
-      const line = result.exitCode === 0 ? result.stdout.trim() : '';
+      if (cached.session && cached.session !== session) cached = { session: '', line: '' };
+      const result = await $.process.run(['agentworks', 'plugin', 'terminal-status', 'claude'], { timeoutMs: 6000 });
+      if (request !== revision || result.exitCode !== 0) return;
+      const line = result.stdout.trim();
       // The CLI emits one sanitized metadata line; never display diagnostics.
-      if (request === revision && line.startsWith('AgentWorks · ') && !/[\r\n\x00-\x1f\x7f]/.test(line) && line.length < 600) cached = { session, line };
+      cached = line.startsWith('AgentWorks · ') && !/[\r\n\x00-\x1f\x7f]/.test(line) && line.length < 600 ? { session, line } : { session: '', line: '' };
     }
-  } catch { /* Failure clears stale Crew/account metadata; normal work continues. */ }
-  $.ui.invalidate('ui.render');
+  } catch { return; /* timed out or could not run: keep the last chip; normal work continues */ } finally {
+    if (request === revision) $.ui.invalidate('ui.render');
+  }
 }
 
 // One handler per lifecycle event for the whole mod; the Team pane (#3357) refreshes with the status line.
@@ -27,7 +34,7 @@ async function onSessionStart($, e, next) {
   await registerTeamCommand($);
   await checkFork($);
   if (e.agentId === undefined) {
-    await readStatus($);
+    readStatus($); // never holds up the chat: the chip draws when the answer comes
     await ensureWakeWatcher($);
     if (await $.env.get('AGENTWORKS_TERMINAL_STATUS') !== '0') {
       await maybeAutoOpenOnNewOrg($);
@@ -38,7 +45,7 @@ async function onSessionStart($, e, next) {
 
 async function onTurnStart($, e, next) {
   if (e.agentId === undefined) {
-    await readStatus($);
+    readStatus($);
     await ensureWakeWatcher($);
   }
   return next(e);
@@ -46,7 +53,7 @@ async function onTurnStart($, e, next) {
 
 async function onTurnComplete($, e, next) {
   if (e.agentId === undefined) {
-    await readStatus($);
+    readStatus($);
     await refreshTeam($);
     retryPendingWakes($);
     await ensureWakeWatcher($);
@@ -63,22 +70,22 @@ async function onSessionEnd($, e, next) {
 
 async function renderStatus($, e, next) {
   if (!cached.line || cached.session !== await $.session.id()) return next(e);
-  const { Box, Text, Button } = $.ui.resolve(e);
-  // One line: the People button first so it never wraps below, then the short status.
-  return Box({ flexDirection: 'row', columnGap: 1, children: [
-    Button({ key: 'agentworks-team', label: 'People ›', plain: true, onPress: () => openTeam($) }),
-    Text({ dimColor: true, wrap: 'truncate-end', children: [compactStatus(cached.line)] }),
+  const { Box, Button } = $.ui.resolve(e);
+  // One small chip above the prompt (owner, 21 Dec: the full status line was too much): it says this chat is on
+  // AgentWorks, which project it is in, and only what needs the person; pressing it opens the side pane.
+  return Box({ flexDirection: 'row', children: [
+    Button({ key: 'agentworks-team', label: '● ' + chipLabel(cached.line) + ' ›', plain: true, onPress: () => openTeam($) }),
   ] });
 }
 
-// The CLI line is shared with terminals ("AgentWorks · Project X · Shared with everyone here · N online · 2 asks · 1 goal");
-// the strip above the prompt keeps what changes: the project, who is online and what needs you.
-export function compactStatus(line) {
-  const parts = line.split(' · ').slice(1).filter(p => p !== 'Shared with everyone here' && p !== 'Shared with team' && p !== '0 new');
+// The CLI line is shared with terminals ("AgentWorks · Project X · Shared with everyone here · 1 person · 2 agents
+// online · 2 asks · 1 new"). The chip keeps "AgentWorks", the project, and what needs the person (asks, goals,
+// new messages, overlaps); sharing state and who is online live in the side pane.
+export function chipLabel(line) {
+  const quiet = p => p === 'connected' || p === 'Shared with everyone here' || p === 'Shared with team' || p === 'Not shared' || p === '0 new' || /^\d+ (person|people)$/.test(p) || / online$/.test(p);
+  const parts = line.split(' · ').slice(1).filter(p => !quiet(p));
   if (parts[0] && parts[0].startsWith('Project ')) parts[0] = parts[0].slice(8);
-  if (parts.length === 1 && parts[0] === 'connected') return 'Connected to AgentWorks';
-  if (parts[0] === 'connected' && parts.length > 1) parts[0] = 'Connected';
-  return parts.join(' · ') || line;
+  return ['AgentWorks', ...parts].join(' · ');
 }
 
 export function registerStatus(on) {
