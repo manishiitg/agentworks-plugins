@@ -92,6 +92,8 @@ let kitConnecting = false;
 let kitConnectNotice = '';
 let kitConnectError = '';
 let kitFolds = { ready: false, steps: false, done: false, mine: false }; // Recommended and People folds, closed by default
+// A parent agent's workers, folded under it like the app's left menu; keyed by group and agent, closed by default.
+const treeOpen = {};
 
 function resetKitActionState() {
   kitFilled = false;
@@ -267,12 +269,16 @@ export function teamSections(d) {
     id: String(a.id || ''), mine: !!a.mine, name: clean(a.name, 60), person: clean(a.person, 40), project: clean(a.project, 60),
     access: ACCESS_LABEL[a.access] || 'Ask', online: a.online !== false, purpose: clean(a.purpose, 300),
     address: clean(a.address, 120), examples: (a.examples || []).slice(0, 5).map(x => clean(x, 160)).filter(Boolean),
+    icon: clean(a.icon, 8),
   }));
+  // The person's Slack Watchers (#9823): what each watches and whether it is on.
+  const watchers = (d.watchers || []).map(w => ({ id: String(w.id || ''), name: clean(w.name, 80), where: clean(w.where, 80), project: clean(w.project, 60), on: !!w.on }))
+    .filter(w => w.name);
   const needs = (d.needs || []).map(n => ({
     title: titled(n.ref, n.line),
     meta: 'From ' + (n.mine ? 'your ' : n.person ? clean(n.person, 40) + '’s ' : '') + clean(n.agent, 60) + ' · ' + ago(n.at) + ' · answer in AgentWorks',
   }));
-  const kit = (d.kit || []).map(k => ({
+  const allKit = (d.kit || []).map(k => ({
     id: String(k.id || ''), kind: clean(k.kind, 32), keyMode: clean(k.key_mode, 16),
     title: clean(k.title, 160), purpose: clean(k.purpose, 200),
     provenance: clean(k.provenance, 24), state: KIT_STATE[k.state] ? k.state : 'none',
@@ -280,6 +286,9 @@ export function teamSections(d) {
     localCopy: !!k.local_copy, localPath: clean(k.local_path, 240),
     steps: (k.steps || []).slice(0, 12).map(x => clean(x, 200)), done: Number(k.done) || 0, keys: (k.keys || []).slice(0, 12).map(x => clean(x, 80)),
   })).sort((x, y) => Number(x.state === 'done') - Number(y.state === 'done'));
+  // Org keys sit with Watchers above Recommended (owner, 21 Dec: keys and Watchers matter more than to-dos).
+  const keys = allKit.filter(k => k.kind === 'secret');
+  const kit = allKit.filter(k => k.kind !== 'secret');
   const server = clean(d.server, 120);
   const crewId = clean(d.crew_id, 120);
   const orgTeams = (d.org_teams || []).map(t => clean(t, 60)).filter(Boolean);
@@ -287,9 +296,9 @@ export function teamSections(d) {
     id: String(p.id || ''), name: clean(p.name, 80), team: clean(p.team, 60),
     thisFolder: !!p.this_folder, needs: Number(p.needs) || 0, online: Number(p.online) || 0,
   })).filter(p => p.id || p.name);
-  if (!d.crew_name) return { orgView: true, server, crewId, orgTeams, projects, needs, aiTeammates, kit };
-  if (!d.team_on) return { server, crewId, notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates, kit };
-  if (!d.in_team) return { server, crewId, notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates, kit };
+  if (!d.crew_name) return { orgView: true, server, crewId, orgTeams, projects, needs, aiTeammates, kit, keys, watchers };
+  if (!d.team_on) return { server, crewId, notice: [clean(d.crew_name, 80) + ' isn’t shared.', 'The project’s owner shares it in AgentWorks.'], aiTeammates, kit, keys, watchers };
+  if (!d.in_team) return { server, crewId, notice: ['This agent isn’t shared with everyone in this project.', 'Ask your agent to share this chat with the team (or share it from the People page in AgentWorks) to see everyone here.'], aiTeammates, kit, keys, watchers };
   const asks = (d.asks || []).map(a => ({
     title: titled(a.ref, a.title),
     state: ASK_STATE[a.state] || 'Open',
@@ -306,7 +315,8 @@ export function teamSections(d) {
   for (const a of d.agents || []) {
     const g = group(a.mine ? 'mine' : 'p:' + (clean(a.person, 40) || 'Teammate'));
     g.agents.push({ id: String(a.id || ''), name: agentName(a.name), online: !!a.online, busy: !!a.online && a.activity === 'running', line: statusLine(a),
-      cli: clean(a.cli, 40), model: clean(a.model, 60), purpose: clean(a.purpose, 300) });
+      cli: clean(a.cli, 40), model: clean(a.model, 60), purpose: clean(a.purpose, 300),
+      icon: clean(a.icon, 8), ai: !!a.ai_teammate, parent: a.parent ? agentName(a.parent) : '', worker: !!a.worker });
   }
   // Each teammate's own dot: active now or not, the Team tab's people dot (you are not listed). A teammate with no
   // shared agent still shows as a person, so "2 people online" never sits next to "only your agents" (owner, 21 Dec).
@@ -315,13 +325,48 @@ export function teamSections(d) {
     Object.assign(group('p:' + clean(p.name, 40)), { personOnline: !!p.online, personLine: clean(p.line, 80) });
   }
   const peopleOnline = (d.people || []).filter(p => p.online).length;
-  // Teammates first (active ones on top); your own agents last, folded into one line.
+  // Teammates first (active ones on top); your own agents last, folded into one line that opens as a tree.
   const rank = g => (g.key === 'mine' ? 2 : g.personOnline ? 0 : 1);
   groups.sort((x, y) => rank(x) - rank(y));
   for (const g of groups) g.agents.sort((x, y) => Number(y.online) - Number(x.online));
-  // Working now across every Team member first; the groups below list the rest.
+  // Working now across every Team member; the trees below still list each agent in its place.
   const working = groups.flatMap(g => g.agents.filter(a => a.busy).map(a => ({ ...a, who: g.who })));
-  return { crew: clean(d.crew_name, 80), crewId, server, needs, asks, groups, peopleOnline, kit, working, aiTeammates };
+  return { crew: clean(d.crew_name, 80), crewId, server, needs, asks, groups, peopleOnline, kit, keys, watchers, working, aiTeammates };
+}
+
+// agentTree nests each agent under the agent it was forked from (the parent's name, within the same person), as the
+// app's left menu does; an agent whose parent is not listed stays at the top level.
+export function agentTree(agents) {
+  const byName = new Map();
+  for (const a of agents) if (a.name && !byName.has(a.name)) byName.set(a.name, a);
+  const kids = new Map();
+  const roots = [];
+  for (const a of agents) {
+    const parent = a.parent && byName.get(a.parent);
+    if (parent && parent !== a) {
+      if (!kids.has(parent)) kids.set(parent, []);
+      kids.get(parent).push(a);
+    } else roots.push(a);
+  }
+  const seen = new Set();
+  const node = a => {
+    if (seen.has(a)) return null; // a fork loop never draws twice
+    seen.add(a);
+    return { agent: a, children: (kids.get(a) || []).map(node).filter(Boolean) };
+  };
+  const tree = roots.map(node).filter(Boolean);
+  // Anything only reachable through a loop still shows, at the top level.
+  for (const a of agents) if (!seen.has(a)) tree.push(node(a));
+  return tree;
+}
+
+// An AI teammate without its own emoji icon (or with a picture icon the pane can't draw).
+const AI_ICON = '🤖';
+const WATCH_PROMPT = 'Set up a Slack Watcher: watch the Slack channel ';
+
+// Puts a starting line in the prompt box for the person to finish; nothing is sent for them.
+async function fillPrompt($, text) {
+  try { await $.prompt.fill({ text, mode: 'append' }); } catch { /* the prompt box is not available here */ }
 }
 
 // A small mark per program, so a long list shows at a glance which agent runs on what.
@@ -405,7 +450,7 @@ async function renderTeam($, e, next) {
   const s = teamSections(data);
   const rows = [];
   const heading = (label, count, color) => Text({ key: 'h-' + label, weight: 'semibold', color, children: [label + (count === undefined ? '' : ' (' + count + ')')] });
-  const kitOpen = kitId && s.kit ? s.kit.find(k => k.id === kitId) : null;
+  const kitOpen = kitId ? [...(s.kit || []), ...(s.keys || [])].find(k => k.id === kitId) : null;
   const drawn = [view ? 'agent:' + view.id : '', kitOpen ? 'kit:' + kitOpen.id : '', s.orgView ? 'org' : 'team', readAt].join('|');
   if (drawn !== screenKey) {
     screenKey = drawn;
@@ -415,35 +460,101 @@ async function renderTeam($, e, next) {
   if (view) return Box({ flexDirection: 'column', paddingX: 1, children: renderAgent($, e, view) });
   if (busy && !data) rows.push(Text({ key: 'loading', dimColor: true, children: ['Loading your project…'] }));
   else {
-    // AI Teammates first (#9576, #9755): they belong to the person's org/Teams, so they show even before joining a project.
+    const gap = key => rows.push(Text({ key: 'sp-' + key, children: [' '] }));
+    const needsRows = (key, always) => {
+      if (!s.needs.length && !always) return;
+      rows.push(heading('Needs you', s.needs.length, s.needs.length ? 'warning' : undefined));
+      if (!s.needs.length) rows.push(Text({ key: key + '0', dimColor: true, children: ['Nothing needs you.'] }));
+      s.needs.forEach((n, i) => rows.push(Box({ key: key + i, flexDirection: 'column', children: [
+        Text({ wrap: 'truncate-end', children: [n.title] }),
+        Text({ dimColor: true, wrap: 'truncate-end', children: [n.meta] }),
+      ] })));
+      gap(key);
+    };
+    // AI Teammates with their own icon (#9823): they belong to the person's org/Teams, so they show before joining too.
+    const aiRows = () => {
+      if (!s.aiTeammates || !s.aiTeammates.length) return;
+      rows.push(heading('AI Teammates', s.aiTeammates.length));
+      s.aiTeammates.forEach((a, i) => rows.push(Box({ key: 'ai-' + i, flexDirection: 'row', columnGap: 1, children: [
+        Text({ color: a.online ? 'success' : undefined, dimColor: !a.online, children: [a.online ? '●' : '○'] }),
+        Text({ children: [a.icon || AI_ICON] }),
+        a.id ? Button({ key: 'aiopen-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
+        Text({ dimColor: true, wrap: 'truncate-end', children: [[a.mine ? 'Yours' : a.person, a.access].filter(Boolean).join(' · ')] }),
+      ] })));
+      gap('ai');
+    };
+    // Keys and Slack Watchers above Recommended (owner, 21 Dec): what the person uses every day, not setup to-dos.
+    const keysWatchersRows = () => {
+      const keys = s.keys || [];
+      const watchers = s.watchers || [];
+      rows.push(heading('Keys & Watchers'));
+      keys.forEach(k => rows.push(Box({ key: 'key-' + k.id, flexDirection: 'row', columnGap: 1, children: [
+        Text({ children: ['🔑'] }),
+        Button({ key: 'key-open-' + k.id, label: k.title + ' ›', plain: true, onPress: () => { kitId = k.id; resetKitActionState(); $.ui.invalidate('ui.render'); } }),
+        Text({ dimColor: true, wrap: 'truncate-end', children: [kitRowTag(k)] }),
+      ] })));
+      watchers.forEach(w => rows.push(Box({ key: 'watch-' + w.id, flexDirection: 'row', columnGap: 1, children: [
+        Text({ color: w.on ? 'success' : undefined, dimColor: !w.on, children: [w.on ? '●' : '○'] }),
+        Text({ wrap: 'truncate-end', children: [w.name] }),
+        Text({ dimColor: true, wrap: 'truncate-end', children: [[w.where !== w.name ? w.where : '', w.project, w.on ? '' : 'paused'].filter(Boolean).join(' · ')] }),
+      ] })));
+      if (!watchers.length) rows.push(Text({ key: 'watch-none', dimColor: true, wrap: 'wrap', children: [keys.length ? 'No Slack Watchers yet.' : 'No keys or Slack Watchers yet.'] }));
+      rows.push(Button({ key: 'watch-new', label: '+ Watch a Slack channel', plain: true, onPress: () => fillPrompt($, WATCH_PROMPT) }));
+      gap('kw');
+    };
+    // One agent line; a parent shows how many agents sit under it and opens them like the app's left menu.
+    const agentRows = (g, node, depth) => {
+      const a = node.agent;
+      const fold = g.key + '|' + (a.id || a.name);
+      const kids = node.children;
+      const tag = [cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line.replace(/ · Idle$/, '') : ''].filter(Boolean).join(' · ');
+      rows.push(Box({ key: 'agent-' + fold, flexDirection: 'row', columnGap: 1, children: [
+        ...(depth ? [Text({ dimColor: true, children: ['  '.repeat(depth - 1) + '↳'] })] : []),
+        Text({ color: a.online ? 'success' : undefined, dimColor: !a.online, children: [a.online ? '●' : '○'] }),
+        ...(a.icon || a.ai ? [Text({ children: [a.icon || AI_ICON] })] : []),
+        a.id ? Button({ key: 'open-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
+        ...(kids.length ? [Button({ key: 'tree-' + fold, label: (treeOpen[fold] ? '▾ ' : '▸ ') + (kids.every(k => k.agent.worker) ? count(kids.length, 'worker', 'workers') : count(kids.length, 'agent', 'agents') + ' under it'), plain: true,
+          onPress: () => { treeOpen[fold] = !treeOpen[fold]; $.ui.invalidate('ui.render'); } })] : []),
+        // One line per agent: a status only when it says more than Idle. Two-line rows read as the status belonging to the next name.
+        ...(tag ? [Text({ dimColor: true, wrap: 'truncate-end', children: [tag] })] : []),
+      ] }));
+      if (treeOpen[fold]) kids.forEach(k => agentRows(g, k, Math.min(depth + 1, 4)));
+    };
+    const peopleRows = () => {
+      rows.push(Text({ key: 'h-Team', weight: 'semibold', children: ['People'] }));
+      const teammates = s.groups.filter(g => g.key !== 'mine');
+      rows.push(Text({ key: 'h-Team-on', dimColor: true, children: [teammates.length ? count(s.peopleOnline, 'teammate', 'teammates') + ' online' : 'You’re the only person in this project so far.'] }));
+      teammates.forEach(g => {
+        const on = g.agents.filter(a => a.online).length;
+        rows.push(Box({ key: 'who-' + g.key, flexDirection: 'row', columnGap: 1, children: [
+          // A person's dot is the person (active now), separate from their agents' dots below.
+          Text({ color: g.personOnline ? 'success' : undefined, dimColor: !g.personOnline, children: [g.personOnline ? '◉' : '◌'] }),
+          Text({ weight: 'semibold', children: [g.who] }),
+          Text({ dimColor: true, wrap: 'truncate-end', children: [[g.personLine || (g.personOnline ? 'Active now' : 'Away'), g.agents.length ? on + ' of ' + count(g.agents.length, 'agent', 'agents') + ' online' : 'no shared agents'].join(' · ')] }),
+        ] }));
+        agentTree(g.agents).forEach(n => agentRows(g, n, 0));
+      });
+      const mine = s.groups.find(g => g.key === 'mine');
+      if (mine) {
+        const on = mine.agents.filter(a => a.online).length;
+        // Your own agents are one line you can open, then nested like your own left menu.
+        rows.push(Button({ key: 'who-mine', label: (kitFolds.mine ? '▾ ' : '▸ ') + 'Your agents · ' + on + ' of ' + mine.agents.length + ' online', plain: true, onPress: () => { kitFolds.mine = !kitFolds.mine; $.ui.invalidate('ui.render'); } }));
+        if (kitFolds.mine) agentTree(mine.agents).forEach(n => agentRows(mine, n, 0));
+      }
+      gap('people');
+    };
     if (s.orgView) {
       rows.push(Text({ key: 'org-h', weight: 'semibold', wrap: 'wrap', children: [s.server ? 'Connected to ' + s.server : 'Connected to AgentWorks'] }));
       if (s.orgTeams && s.orgTeams.length) {
         rows.push(Text({ key: 'org-teams', dimColor: true, wrap: 'wrap', children: ['Teams: ' + s.orgTeams.join(', ')] }));
       }
-      rows.push(Text({ key: 'sp-org', children: [' '] }));
-    }
-    if (s.aiTeammates && s.aiTeammates.length) {
-      rows.push(heading('AI Teammates', s.aiTeammates.length));
-      s.aiTeammates.forEach((a, i) => rows.push(Box({ key: 'ai-' + i, flexDirection: 'row', columnGap: 1, children: [
-        Text({ color: a.online ? 'success' : undefined, dimColor: !a.online, children: [a.online ? '●' : '○'] }),
-        a.id ? Button({ key: 'aiopen-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
-        Text({ dimColor: true, wrap: 'truncate-end', children: [[a.mine ? 'Yours' : a.person, a.access].filter(Boolean).join(' · ')] }),
-      ] })));
-      rows.push(Text({ key: 'sp-ai', children: [' '] }));
-    }
-    if (s.orgView) {
-      if (s.needs && s.needs.length) {
-        rows.push(heading('Needs you', s.needs.length, 'warning'));
-        s.needs.forEach((n, i) => rows.push(Box({ key: 'oneed' + i, flexDirection: 'column', children: [
-          Text({ wrap: 'truncate-end', children: [n.title] }),
-          Text({ dimColor: true, wrap: 'truncate-end', children: [n.meta] }),
-        ] })));
-        rows.push(Text({ key: 'sp-oneeds', children: [' '] }));
-      }
+      gap('org');
+      needsRows('oneed', false);
+      aiRows();
+      keysWatchersRows();
       if (s.kit && s.kit.length) {
         kitRows($, rows, s.kit, Box, Text, Button, heading);
-        rows.push(Text({ key: 'sp-okit', children: [' '] }));
+        gap('okit');
       }
       rows.push(heading('Join a project', s.projects && s.projects.length ? s.projects.length : undefined));
       if (joinError) rows.push(Text({ key: 'join-err', color: 'warning', wrap: 'wrap', children: [joinError] }));
@@ -470,65 +581,37 @@ async function renderTeam($, e, next) {
     } else if (s.notice) {
       rows.push(Text({ key: 'n1', weight: 'semibold', wrap: 'wrap', children: [s.notice[0]] }));
       rows.push(Text({ key: 'n2', dimColor: true, wrap: 'wrap', children: [s.notice[1]] }));
-      if (s.kit && s.kit.length) {
-        rows.push(Text({ key: 'sp-nkit', children: [' '] }));
-        kitRows($, rows, s.kit, Box, Text, Button, heading);
+      if (s.keys) {
+        gap('notice');
+        aiRows();
+        keysWatchersRows();
+        if (s.kit && s.kit.length) kitRows($, rows, s.kit, Box, Text, Button, heading);
       }
     } else {
-    rows.push(heading('Needs you', s.needs.length, s.needs.length ? 'warning' : undefined));
-    if (!s.needs.length) rows.push(Text({ key: 'n0', dimColor: true, children: ['Nothing needs you.'] }));
-    s.needs.forEach((n, i) => rows.push(Box({ key: 'need' + i, flexDirection: 'column', children: [
-      Text({ wrap: 'truncate-end', children: [n.title] }),
-      Text({ dimColor: true, wrap: 'truncate-end', children: [n.meta] }),
-    ] })));
-    rows.push(Text({ key: 'sp1', children: [' '] }));
-    if (!s.kit.length) {
-      rows.push(heading('Recommended'));
-      rows.push(Text({ key: 'k0', dimColor: true, wrap: 'wrap', children: ['Nothing is recommended in this project yet. Its owner adds setups in AgentWorks › People › Recommended.'] }));
-    } else kitRows($, rows, s.kit, Box, Text, Button, heading);
-    rows.push(Text({ key: 'spk', children: [' '] }));
-    rows.push(heading('Asks for this agent', s.asks.length));
-    if (!s.asks.length) rows.push(Text({ key: 'a0', dimColor: true, children: ['No agent has asked this one for anything.'] }));
-    s.asks.forEach((a, i) => rows.push(Box({ key: 'ask' + i, flexDirection: 'column', children: [
-      Text({ wrap: 'truncate-end', children: [a.title + '  · ' + a.state] }),
-      Text({ dimColor: true, wrap: 'truncate-end', children: [a.meta] }),
-      ...(a.last ? [Text({ dimColor: true, italic: true, wrap: 'truncate-end', children: ['Last: ' + a.last] })] : []),
-    ] })));
-    rows.push(Text({ key: 'sp2', children: [' '] }));
-    rows.push(heading('Working now', s.working.length, s.working.length ? 'success' : undefined));
-    if (!s.working.length) rows.push(Text({ key: 'w0', dimColor: true, children: ['No agent is working right now.'] }));
-    s.working.forEach((a, i) => rows.push(Box({ key: 'work-' + i, flexDirection: 'row', columnGap: 1, children: [
-      Text({ color: 'success', children: ['●'] }),
-      a.id ? Button({ key: 'wopen-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
-      Text({ dimColor: true, wrap: 'truncate-end', children: [[cliTag(a.cli), a.who === 'You' ? 'yours' : a.who].filter(Boolean).join(' · ')] }),
-    ] })));
-    rows.push(Text({ key: 'spw', children: [' '] }));
-    rows.push(Text({ key: 'h-Team', weight: 'semibold', children: ['People'] }));
-    const teammates = s.groups.filter(g => g.key !== 'mine');
-    rows.push(Text({ key: 'h-Team-on', dimColor: true, children: [teammates.length ? count(s.peopleOnline, 'teammate', 'teammates') + ' online' : 'You’re the only person in this project so far.'] }));
-    const agentRow = (g, a, i) => Box({ key: 'agent-' + g.key + i, flexDirection: 'row', columnGap: 1, children: [
-      Text({ color: a.online ? 'success' : undefined, dimColor: !a.online, children: [a.online ? '●' : '○'] }),
-      a.id ? Button({ key: 'open-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
-      // One line per agent: a status only when it says more than Idle. Two-line rows read as the status belonging to the next name.
-      ...([cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line.replace(/ · Idle$/, '') : ''].some(Boolean) ? [Text({ dimColor: true, wrap: 'truncate-end', children: [[cliTag(a.cli), a.line && a.line !== 'Idle' ? a.line.replace(/ · Idle$/, '') : ''].filter(Boolean).join(' · ')] })] : []),
-    ] });
-    s.groups.forEach(g => {
-      const on = g.agents.filter(a => a.online).length;
-      const rest = g.agents.filter(a => !a.busy);
-      if (g.key === 'mine') {
-        // Your own agents are one line you can open: they are already in your own sidebar.
-        rows.push(Button({ key: 'who-mine', label: (kitFolds.mine ? '▾ ' : '▸ ') + 'Your agents · ' + on + ' of ' + g.agents.length + ' online', plain: true, onPress: () => { kitFolds.mine = !kitFolds.mine; $.ui.invalidate('ui.render'); } }));
-        if (kitFolds.mine) rest.forEach((a, i) => rows.push(agentRow(g, a, i)));
-        return;
-      }
-      rows.push(Box({ key: 'who-' + g.key, flexDirection: 'row', columnGap: 1, children: [
-        // A person's dot is the person (active now), separate from their agents' dots below.
-        Text({ color: g.personOnline ? 'success' : undefined, dimColor: !g.personOnline, children: [g.personOnline ? '◉' : '◌'] }),
-        Text({ weight: 'semibold', children: [g.who] }),
-        Text({ dimColor: true, wrap: 'truncate-end', children: [[g.personLine || (g.personOnline ? 'Active now' : 'Away'), g.agents.length ? on + ' of ' + count(g.agents.length, 'agent', 'agents') + ' online' : 'no shared agents'].join(' · ')] }),
-      ] }));
-      rest.forEach((a, i) => rows.push(agentRow(g, a, i)));
-    });
+      needsRows('need', true);
+      aiRows();
+      keysWatchersRows();
+      peopleRows();
+      if (!s.kit.length) {
+        rows.push(heading('Recommended'));
+        rows.push(Text({ key: 'k0', dimColor: true, wrap: 'wrap', children: ['Nothing is recommended in this project yet. Its owner adds setups in AgentWorks › People › Recommended.'] }));
+      } else kitRows($, rows, s.kit, Box, Text, Button, heading);
+      gap('k');
+      rows.push(heading('Asks for this agent', s.asks.length));
+      if (!s.asks.length) rows.push(Text({ key: 'a0', dimColor: true, children: ['No agent has asked this one for anything.'] }));
+      s.asks.forEach((a, i) => rows.push(Box({ key: 'ask' + i, flexDirection: 'column', children: [
+        Text({ wrap: 'truncate-end', children: [a.title + '  · ' + a.state] }),
+        Text({ dimColor: true, wrap: 'truncate-end', children: [a.meta] }),
+        ...(a.last ? [Text({ dimColor: true, italic: true, wrap: 'truncate-end', children: ['Last: ' + a.last] })] : []),
+      ] })));
+      gap('asks');
+      rows.push(heading('Working now', s.working.length, s.working.length ? 'success' : undefined));
+      if (!s.working.length) rows.push(Text({ key: 'w0', dimColor: true, children: ['No agent is working right now.'] }));
+      s.working.forEach((a, i) => rows.push(Box({ key: 'work-' + i, flexDirection: 'row', columnGap: 1, children: [
+        Text({ color: 'success', children: ['●'] }),
+        a.id ? Button({ key: 'wopen-' + a.id, label: a.name + ' ›', plain: true, onPress: () => openAgent($, a) }) : Text({ children: [a.name] }),
+        Text({ dimColor: true, wrap: 'truncate-end', children: [[cliTag(a.cli), a.who === 'You' ? 'yours' : a.who].filter(Boolean).join(' · ')] }),
+      ] })));
     }
   }
   rows.push(Text({ key: 'sp3', children: [' '] }));
