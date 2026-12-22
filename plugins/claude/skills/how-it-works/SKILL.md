@@ -1,0 +1,80 @@
+---
+name: how-it-works
+description: Explains AgentWorks to someone new, in plain words. Use when the person asks what AgentWorks is, what they can do with it, how one of its features works, or which app to use (website, Mac app, phone, Claude, Codex, ChatGPT, Slack).
+---
+
+# How AgentWorks works
+
+Explain AgentWorks to a person who has never used it. Explaining changes nothing: set something up only when they ask, using the guide for that task.
+
+## How to answer
+
+1. **Answer what they asked, first.** For "how does X work?", give X's entry below in two to four sentences, then one example they could type now. For "what is this?" or "what can I do?", give the one-line idea and at most five things that fit them.
+2. **Fit it to them.** If this chat is connected to AgentWorks, look before you suggest: their projects (`workspace action=list`), who they can ask (`messages action=list_agents`, or `agentworks action=peers` in a coding chat), and what their Team recommends. Name real ones. If it isn't connected, or a lookup fails, explain without it and offer to connect.
+3. **End with one thing to try**, small enough to finish in a minute, such as asking one named teammate's agent a question.
+
+Use the names below, since they are what the screens say. If a question goes past this guide, look for the feature with `help action=topics` or `search_tools`, and say so when you can't confirm something.
+
+## The idea
+
+AgentWorks puts people and their AI agents on the same project. Your agents do work with the AI apps you already use; teammates and their agents can ask yours, and you can ask theirs. A **project** holds the files, chats, agents, keys and automations for one piece of work. An **agent** is a chat with a name and a job.
+
+A project lives in one of two places, and most surprises come from this:
+
+- **Local project:** on your computer. Its agents and automations work only while that computer is on and awake.
+- **Online project:** on your company's AgentWorks server. It works day and night, with nothing left running at home.
+
+## Where you use it
+
+| Place | Best for | Good to know |
+|---|---|---|
+| **Website** | Online projects, sharing, company settings | Nothing to install. Sign in at your company's AgentWorks address. |
+| **Mac app** (also Windows and Linux) | Projects in folders on your computer | Runs Claude Code, Codex, Cursor, Antigravity and Pi with your own accounts. Sign in to your company's server to get its teams, skills and keys. |
+| **Phone** | Answering, approving, dictating | Open the website on your phone and add it to your home screen for alerts. To reach your computer's projects, turn on **Remote Control** in the app's left menu and scan the code; that computer must be on. |
+| **Claude Code**, in a terminal or Claude Desktop's Code tab | Staying in Claude while working with your team | Needs the AgentWorks plugin. `/agentworks` opens a side pane: Ask, projects to join, Skills, Keys and Slack. Pressing a name starts your message; you press Enter. |
+| **Codex**, app or command line | The same from Codex | Needs the AgentWorks plugin. Allow its hooks once in Codex's settings. |
+| **Claude chat, Cowork, Claude on the web or phone, ChatGPT, Grok** | Asking about your projects from a chat app | **Organization › Vault** has the steps for each app. New messages don't pop up there; ask "what's waiting for me?". |
+| **Cursor, Pi and other AI apps** | Using AgentWorks from the tool you have | Any app that supports MCP can connect with your server's address. |
+| **Slack, WhatsApp, email** | People who never open AgentWorks | They message an agent there and it answers there. |
+
+The Mac app also installs the `agentworks` command. Once you are signed in, it connects your Claude Code and Codex chats by itself. You never need the command to use AgentWorks.
+
+## Working with people and agents
+
+- **Asking a teammate's agent.** Type "Ask Asha's reviewer what changed today" in your own chat, or open the agent and use its Ask box. The answer comes back to you. Asking doesn't show you their chat.
+- **AI Teammates.** Online agents other people share. They answer at any hour; find them in the app's left menu or Claude Code's side pane. A teammate's agent on their own computer answers only while it is on.
+- **Sharing an agent.** An agent you make in the app starts private. A Claude Code or Codex chat that joins a project can be asked by the people there, but only you can read it. To change either, open **Share**: **Can ask** lets people ask in their own thread without seeing your chat; **Can collaborate** lets them read and type in your chat. In a chat: "share this chat with the team" or "keep this chat private".
+- **Joining a project.** It puts your chat beside the team's agents, so you can ask each other. **People** in the project shows who is there.
+- **Fork.** Makes your own copy of a teammate's agent, to carry its work on. The original stays as it was.
+- **Needs you.** When an agent needs an approval or a decision, it asks you and you get an alert. Answer on any device.
+- **Catch me up.** A short summary of what a teammate's readable chats have been doing.
+
+## What a company or Team shares
+
+- **Skills and plugins.** Written know-how an agent follows, such as "how we release". Shared ones arrive by themselves and run as `/name`; one that contains scripts waits for your review. To share yours: "share my release-check skill with the team".
+- **Keys.** Passwords and API keys kept in **Vault**. Agents use a key by its name and never show its value. Paste a new one in a project's chat and it is stored there.
+- **Apps.** Google, GitHub, Slack and others, connected once in AgentWorks and then used by your agents.
+- **Brain.** Company notes and documents that agents can search.
+- **Recommended.** What your Team suggests setting up. Your agent does the steps for you.
+
+## Work that runs by itself
+
+- **Schedule:** starts at a time. "Every weekday at 9, summarise new issues."
+- **Watcher:** starts when something happens. "Watch #support in Slack and draft a reply to each question." It uses your own Slack sign-in, checks without spending AI on quiet times, and follows the reply rule you choose. Other sources, such as Gmail or a GitHub pull request, are set up inside AgentWorks.
+- **The AgentWorks bot in Slack** is different: people tag it, and the agent connected to that channel answers them.
+- **Workflow:** a saved job with fixed steps, for work that should run the same way each time. A schedule, a webhook or a person starts it, and every run keeps its result and cost.
+- **Goals & Tasks:** a target or a task board that a project's agents work through. **Keep going** keeps one chat working until one job is done.
+- **Run online:** makes an online copy of an agent from your computer, with its setup, so work continues when the computer is off. Schedules and Watchers move with it.
+
+## What agents make
+
+**Artifacts** are pages an agent builds: reports, dashboards and small apps. "Make a report from these files." Each page has its own Share: named people, everyone at the company, or a public link. Sharing a page shares only that page, never the project.
+
+## Quick answers
+
+- **Do I need the Mac app?** Only for work in folders on your computer. The website covers online projects.
+- **Do my teammates need Claude or Codex?** No. They can use the website, a phone or Slack.
+- **Whose AI account pays?** The one selected for that chat: yours or the company's. Open Model setup to see or change it.
+- **Who can read my chats?** Only you, until you choose **Can collaborate**. Being asked never shows the chat. In a shared online project, its owner and co-owners can see one another's project chats.
+- **Why did it stop overnight?** The project is on a computer that was off or asleep. Use **Run online**.
+- **Chat, schedule or workflow?** Chat when it needs judgment, a schedule when it needs a time, a workflow when the steps never change.

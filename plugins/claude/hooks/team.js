@@ -1,7 +1,8 @@
 // #3357, #9972 The AgentWorks side pane. It shows what the AgentWorks app returns for this exact attached session
 // (agentworks plugin team-pane). One rule: pressing a name starts Claude's message box with it ("Ask <name>: ",
-// "/<skill> ", "Use <app> …"); nothing is sent until the person presses Enter. Four parts: Set up once (sign-ins, what
-// the Team recommends, skills with scripts; gone when empty), Ask, Skills (with Share a skill), Apps and keys.
+// "/<skill> ", "Use the AgentWorks key …"); nothing is sent until the person presses Enter. In order (owner, 22 Dec): Ask
+// (then Join a project when this chat is in none), Skills, Keys, Slack for Watchers, and what the Team recommends setting
+// up. No other app shows here; those are connected in AgentWorks.
 // Refreshes at session start, turn end and on Refresh; on a timer only while a sign-in it started is being finished.
 const PANE = 'agentworks-team';
 let open = false;
@@ -269,11 +270,7 @@ function agentName(name) {
   return !n || n.startsWith('[AGENTWORKS') ? 'Chat' : n;
 }
 
-const APP_KINDS = ['connect_app', 'app', 'vault_mcp'];
 const SKILL_KINDS = ['skill', 'plugin', 'command'];
-const APP_WHY = { slack: 'so a chat can watch a channel and wake on new posts', google: 'for Gmail, Drive and Calendar' };
-// Set up once, in order: Slack, what the Team recommends, Google, other apps, then skills with scripts to review.
-const todoRank = k => (k.kind !== 'connect_app' ? (SKILL_KINDS.includes(k.kind) ? 4 : 1) : /slack/i.test(k.title) ? 0 : /google/i.test(k.title) ? 2 : 3);
 
 export function teamSections(d) {
   if (!d || d.failed) return { down: true, notice: ['Couldn’t reach the AgentWorks app.', 'Your chat keeps working. Open the AgentWorks app on this Mac, then try again.'] };
@@ -290,12 +287,11 @@ export function teamSections(d) {
     scripts: !!k.scripts, edited: !!k.edited, commands: (k.commands || []).map(x => clean(x, 80)).filter(Boolean),
     steps: (k.steps || []).length, done: Number(k.done) || 0, keys: (k.keys || []).slice(0, 12).map(x => clean(x, 80)),
   }));
-  const ready = appReady;
   const base = {
     server: clean(d.server, 120), crewId: clean(d.crew_id, 120), aiTeammates, watchers,
-    todo: kit.filter(k => !ready(k) && k.kind !== 'brain' && (!SKILL_KINDS.includes(k.kind) || k.scripts)).sort((x, y) => todoRank(x) - todoRank(y)),
-    skills: kit.filter(k => SKILL_KINDS.includes(k.kind) && (ready(k) || !k.scripts)),
-    apps: kit.filter(k => APP_KINDS.includes(k.kind) && ready(k)).sort((x, y) => todoRank(x) - todoRank(y)),
+    skills: kit.filter(k => SKILL_KINDS.includes(k.kind)),
+    slack: kit.find(k => k.kind === 'connect_app' && k.title === 'Slack'),
+    steps: kit.filter(k => ![...SKILL_KINDS, 'connect_app', 'secret', 'brain'].includes(k.kind) && !appReady(k)),
     keys: kit.filter(k => k.kind === 'secret'),
     shareWith: (d.share_targets || []).map(t => ({ id: String(t.id || ''), name: clean(t.name, 80) })).filter(t => t.id && t.name),
   };
@@ -453,36 +449,6 @@ async function renderTeam($, e, next) {
     screenAt = Date.now();
   }
 
-  // Set up once: things that go away when they are done.
-  const setUpRows = () => {
-    if (!s.todo || !s.todo.length) return;
-    rows.push(heading('Set up once', { color: 'warning' }));
-    list('todo-more', s.todo, 'more to set up', k => {
-      const what = why => rows.push(Text({ key: 'todo-' + k.id, wrap: 'wrap', children: [Text({ weight: 'semibold', children: [k.title] }), why] }));
-      if (k.kind === 'connect_app') {
-        const app = /slack|google/i.exec(k.title);
-        what(app ? ' ' + APP_WHY[app[0].toLowerCase()] : k.purpose ? ': ' + k.purpose : '');
-        const busyHere = connecting && connecting.title === k.title ? connecting : null;
-        line('do-' + k.id, [
-          Button({ key: 'connect-' + k.id, label: busyHere && !busyHere.copy ? 'Opening…' : 'Connect', onPress: () => connectApp($, k, s.crewId) }),
-          Button({ key: 'copy-' + k.id, label: busyHere && busyHere.copy ? 'Copying…' : 'Copy link', onPress: () => connectApp($, k, s.crewId, true) }),
-        ]);
-        if (connectNote && connectNote.title === k.title) say('note-' + k.id, connectNote.text, { dimColor: false, color: connectNote.ok ? 'success' : 'warning' });
-        return;
-      }
-      const review = SKILL_KINDS.includes(k.kind);
-      what(review ? ' has scripts, so look at it once before it is installed'
-        : k.keys.length ? ' needs a key: ' + k.keys.join(', ') + '. Add it in AgentWorks › People › Recommended.'
-          : k.done && k.steps ? ' (' + k.done + ' of ' + k.steps + ' steps done)' : ', recommended by your Team');
-      line('do-' + k.id, [
-        Button({ key: 'set-' + k.id, label: review ? 'Review' : k.done ? 'Continue' : 'Set up', onPress: () => fillPrompt($, k.prompt || 'Set up “' + k.title + '” from Recommended.') }),
-        ...(k.kind === 'step' ? [Button({ key: 'skip-' + k.id, label: skipping === k.id ? 'Skipping…' : 'Skip', plain: true, onPress: () => skipSetup($, k) })] : []),
-      ]);
-    }, 3);
-    if (skipError) say('skip-error', skipError, { dimColor: false, color: 'warning' });
-    gap('todo');
-  };
-
   // Ask: AI Teammates, then agents people shared, then your own folded into one line.
   const askRows = () => {
     const everyone = [...(s.aiTeammates || []), ...(s.agents || [])];
@@ -522,33 +488,62 @@ async function renderTeam($, e, next) {
       const by = SHARED_BY[k.provenance] || '';
       if (c) name('skill-' + c, '/', c, [by, k.edited ? 'you edited it' : ''].filter(Boolean).join(' · '), '/' + c + ' ');
       else if (k.state === 'done') name('skill-' + k.id, '/', k.title, by, 'Use the ' + k.title + ' plugin to ');
-      else name('skill-' + k.id, '○', k.title, [by, 'not on this Mac yet'].filter(Boolean).join(' · '), k.prompt || 'Install “' + k.title + '” from AgentWorks Recommended.');
+      else name('skill-' + k.id, '○', k.title, [by, k.scripts ? 'has scripts, review it first' : 'not on this Mac yet'].filter(Boolean).join(' · '), k.prompt || 'Install “' + k.title + '” from AgentWorks Recommended.');
     });
     gap('skills');
   };
 
-  const appRows = () => {
-    const apps = s.apps || [];
+  const keyRows = () => {
+    if (!s.keys || !s.keys.length) return;
+    rows.push(heading('Keys'));
+    list('keys-more', s.keys, 'more keys', k => name('key-' + k.id, '🔑', k.title, SHARED_BY[k.provenance] || '', 'Use the AgentWorks key ' + k.title + ' to '));
+    gap('keys');
+  };
+
+  // Slack: sign in once, then watch a channel; the person's Slack Watchers fold into one line.
+  const slackRows = () => {
+    const k = s.slack;
     const watchers = s.watchers || [];
-    if (!apps.length && !(s.keys || []).length && !watchers.length) return;
-    rows.push(heading('Apps and keys'));
-    list('apps-more', apps, 'more apps', k => {
-      if (/slack/i.test(k.title)) name('app-' + k.id, '●', k.title, ['Watch a channel', k.account].filter(Boolean).join(' · '), WATCH_PROMPT);
-      else name('app-' + k.id, '●', k.title, k.account || SHARED_BY[k.provenance] || '', 'Use ' + k.title + ' through AgentWorks to ');
-      if (connectNote && connectNote.done && connectNote.title === k.title) say('ready-' + k.id, connectNote.text, { dimColor: false, color: 'success' });
-    });
+    if (!k && !watchers.length) return;
+    rows.push(heading('Slack'));
+    if (k && appReady(k)) name('slack', '●', 'Watch a channel', k.account, WATCH_PROMPT);
+    else if (k) {
+      say('slack-why', 'Connect it so a chat can watch a channel and wake on new posts.');
+      line('slack-do', [
+        Button({ key: 'slack-connect', label: connecting && !connecting.copy ? 'Opening…' : 'Connect', onPress: () => connectApp($, k, s.crewId) }),
+        Button({ key: 'slack-copy', label: connecting && connecting.copy ? 'Copying…' : 'Copy link', onPress: () => connectApp($, k, s.crewId, true) }),
+      ]);
+    }
+    if (k && connectNote && (connectNote.done || !appReady(k))) say('slack-note', connectNote.text, { dimColor: false, color: connectNote.ok ? 'success' : 'warning' });
     if (watchers.length) rows.push(fold('watchers', count(watchers.length, 'Slack Watcher', 'Slack Watchers')));
     if (unfolded.watchers) watchers.forEach(w => line('watch-' + w.id, [
       Text({ color: w.on ? 'success' : undefined, dimColor: !w.on, children: [w.on ? '  ●' : '  ○'] }),
       Text({ wrap: 'truncate-end', children: [w.name] }),
       ...tag([w.where !== w.name ? w.where : '', w.project, w.on ? '' : 'paused'].filter(Boolean).join(' · ')),
     ]));
-    list('keys-more', s.keys || [], 'more keys', k => name('key-' + k.id, '🔑', k.title, SHARED_BY[k.provenance] || '', 'Use the AgentWorks key ' + k.title + ' to '));
-    gap('apps');
+    gap('slack');
+  };
+
+  // What the Team recommends setting up; each goes away when it is done or skipped.
+  const stepRows = () => {
+    if (!s.steps || !s.steps.length) return;
+    rows.push(heading('Recommended by your Team'));
+    list('steps-more', s.steps, 'more', k => {
+      const why = k.keys.length ? ' needs a key: ' + k.keys.join(', ') + '. Add it in AgentWorks › People › Recommended.'
+        : k.done && k.steps ? ' (' + k.done + ' of ' + k.steps + ' steps done)' : '';
+      rows.push(Text({ key: 'step-' + k.id, wrap: 'wrap', children: [k.title + why] }));
+      line('do-' + k.id, [
+        Button({ key: 'set-' + k.id, label: k.done ? 'Continue' : 'Set up', onPress: () => fillPrompt($, k.prompt || 'Set up “' + k.title + '” from Recommended.') }),
+        ...(k.kind === 'step' ? [Button({ key: 'skip-' + k.id, label: skipping === k.id ? 'Skipping…' : 'Skip', plain: true, onPress: () => skipSetup($, k) })] : []),
+      ]);
+    }, 3);
+    if (skipError) say('skip-error', skipError, { dimColor: false, color: 'warning' });
+    gap('steps');
   };
 
   // Projects this chat can join (owner, 22 Dec: twenty Join buttons filled the pane). The project this folder belongs
-  // to shows with its Join button; the rest fold into one line, the person's own first, then those shared with them.
+  // to shows with its Join button, or the first three when there is none; the rest fold into one line, the person's own
+  // first, then those shared with them.
   const projectRows = () => {
     const projects = s.projects || [];
     rows.push(heading('Join a project'));
@@ -557,7 +552,7 @@ async function renderTeam($, e, next) {
       say('proj-0', 'Not in a shared project yet. Ask your agent to join a project when you’re ready.');
       return;
     }
-    say('join-hint', 'Optional. Joining adds this chat to the project so its team can ask it.');
+    say('join-hint', 'Optional. Join one to ask its people’s agents; they can ask this chat too.');
     // The name is plain text; only the separate Join button joins, so reading or scrolling the list never does.
     const row = p => {
       const id = p.id || p.name;
@@ -567,10 +562,12 @@ async function renderTeam($, e, next) {
         Button({ key: 'join-' + id, label: joiningId === id ? 'Joining…' : 'Join', onPress: () => joinProject($, p, drawn) }),
       ]);
     };
-    projects.filter(p => p.thisFolder).forEach(row);
-    const others = projects.filter(p => !p.thisFolder);
+    const here = projects.filter(p => p.thisFolder);
+    const top = here.length ? here : [...projects.filter(p => p.mine), ...projects.filter(p => !p.mine)].slice(0, 3);
+    top.forEach(row);
+    const others = projects.filter(p => !top.includes(p));
     if (!others.length) return;
-    rows.push(fold('projects', others.length < projects.length ? count(others.length, 'more project', 'more projects') : count(others.length, 'project', 'projects')));
+    rows.push(fold('projects', count(others.length, 'more project', 'more projects')));
     if (!unfolded.projects) return;
     const mine = others.filter(p => p.mine);
     [['Your projects', mine], ['Shared with you', others.filter(p => !p.mine)]].forEach(([label, some]) => {
@@ -626,14 +623,15 @@ async function renderTeam($, e, next) {
       say('n2', s.notice[1]);
     }
     gap('top');
-    setUpRows();
     askRows();
-    skillRows();
-    appRows();
     if (s.orgView) {
       projectRows();
       gap('projects');
     }
+    skillRows();
+    keyRows();
+    slackRows();
+    stepRows();
     line('foot', [
       ...(data && data.attached && !data.failed ? [Button({ key: 'chip', label: chipSaving ? 'Saving…' : data.chip_hidden ? 'Show chip above chat box' : 'Hide chip', plain: true, onPress: () => setChip($, !!data.chip_hidden) })] : []),
       ...tag([stale ? 'Couldn’t refresh' : '', readAt ? 'Updated ' + ago(new Date(readAt).toISOString()) : ''].filter(Boolean).join(' · ')),
