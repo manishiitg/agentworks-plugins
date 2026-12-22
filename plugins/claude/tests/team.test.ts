@@ -1,38 +1,50 @@
 import { expect, test } from 'claude-code/testing';
 import { chipLabel } from '../hooks/status.js';
-import { askLine, connectApp, fillKit } from '../hooks/team.js';
+import { askLine, connectApp } from '../hooks/team.js';
 
 const at = new Date(Date.now() - 12 * 60000).toISOString();
 const PANE = JSON.stringify({
-  attached: true, crew_name: 'Example Crew', team_on: true, in_team: true,
+  attached: true, crew_name: 'Example Crew', team_on: true, in_team: true, crew_id: 'proj-1',
+  share_targets: [{ id: 'proj-1', name: 'Example Crew (this project)' }, { id: 'company', name: 'Whole organization' }],
   kit: [
-    { id: 'org_app:Slack', kind: 'connect_app', title: 'Slack', state: 'available', action: 'use_here' },
-    { id: 'k-done', title: 'Apply the Team theme', purpose: 'Same colours as everyone.', state: 'done', steps: ['Read the theme'], done: 1 },
-    { id: 'k-1', title: 'Link GitHub issues', purpose: 'Read and update Team issues.', state: 'key', steps: ['Check the tool'], done: 0, keys: ['GITHUB_TOKEN'] },
-    { id: 'secret:API_KEY', kind: 'secret', key_mode: 'open', title: 'API_KEY', state: 'available', action: 'use_here' },
-    { id: 'step-1', kind: 'step', title: 'Run the app locally', state: 'none' },
+    { id: 'org_app:Slack', kind: 'connect_app', title: 'Slack', state: 'available', provenance: 'org' },
+    { id: 'org_app:Google', kind: 'connect_app', title: 'Google', state: 'none', provenance: 'org' },
+    { id: 'secret:API_KEY', kind: 'secret', key_mode: 'open', title: 'API_KEY', state: 'available', provenance: 'team' },
+    { id: 'skill:release', kind: 'skill', slug: 'release', title: 'Release notes', state: 'done', provenance: 'team', commands: ['aw-release-notes'] },
+    { id: 'plugin:lint', kind: 'plugin', title: 'Lint kit', state: 'done', provenance: 'org', commands: ['lint-js', 'lint-css'] },
+    { id: 'plugin:ops', kind: 'plugin', title: 'Ops hooks', state: 'none', provenance: 'org', scripts: true, prompt: 'Review and install the plugin “Ops hooks”.' },
+    { id: 'brain:acme/handbook', kind: 'brain', title: 'acme/handbook', state: 'available' },
+    { id: 'step-done', kind: 'step', title: 'Apply the Team theme', state: 'done', steps: ['Read the theme'], done: 1 },
+    { id: 'step-1', kind: 'step', title: 'Run the app locally', state: 'none', prompt: 'Set up “Run the app locally” from Recommended.' },
   ],
   people: [{ name: 'Owner', online: true }, { name: 'Bob', online: true }],
   agents: [
-    { id: 'a-own', mine: true, name: 'my-helper', kind: 'agent', online: false, offline_line: 'Offline for 12 minutes' },
+    { id: 'a-own', mine: true, name: 'my-helper', kind: 'agent', online: false },
     { id: 'a-own2', mine: true, name: '[AGENTWORKS CONVERSATION CONTINUITY] Continue', kind: 'agent', online: true },
     { id: 'a-1', name: 'reviewer', person: 'Owner', kind: 'agent', online: true, activity: 'running' },
     { id: 'b-0', name: 'claude-ai-work-1a2b3c4d', person: 'Bob', kind: 'agent', online: true },
-    { id: 'b-1', name: 'builder', person: 'Bob', kind: 'agent', online: true, cli: 'claude', workers: ['tester'] },
+    { id: 'b-1', name: 'builder', person: 'Bob', kind: 'agent', online: true, cli: 'claude' },
     { id: 'b-2', name: 'tester', person: 'Bob', kind: 'agent', online: false, cli: 'Codex', parent: 'builder', worker: true },
   ],
   watchers: [{ id: 'w-1', name: 'Bug reports', where: '#bugs', project: 'Example Crew', on: true }],
   ai_teammates: [
-    { id: 'ai:p-priv:deploy', name: 'Deploy Helper', person: 'Alice', project: 'Release Space', access: 'collaborate', online: true, purpose: 'Ships staging builds', address: 'agent:alice/chat-1234', examples: ['What failed in staging?'], icon: '🚀' },
+    { id: 'ai:p-priv:deploy', name: 'Deploy Helper', person: 'Alice', project: 'Release Space', access: 'collaborate', online: true, address: 'agent:alice/chat-1234', icon: '🚀' },
   ],
 });
 
-// #3357: the Team pane only shows what the app returns. Owner, 22 Dec: no Needs you, asks or Working now; keys and
-// Watchers are separate; pressing an agent fills "Ask <name>: " in the chat box instead of opening its chat.
-test('Team pane: AI Teammates, Keys, Watchers, People folded per person, Recommended to-dos; a name fills an ask', async ($, on) => {
+// #9972 (owner, 22 Dec): one rule in the whole pane, pressing a name starts the message box and sends nothing. Four
+// parts: Set up once (only what is still to do), Ask, Skills, Apps and keys.
+test('side pane: Set up once, Ask, Skills, Apps and keys; a name fills the message box and sends nothing', async ($, on) => {
   const runs: string[] = [];
   const filled: string[] = [];
-  on('process.run', ($, e) => { runs.push(JSON.stringify(e)); return { value: { exitCode: 0, stdout: e.argv?.includes('team-pane') || JSON.stringify(e).includes('team-pane') ? PANE + '\n' : '', stderr: '' } }; });
+  const submitted: string[] = [];
+  on('process.run', ($, e) => {
+    const argv = JSON.stringify(e);
+    runs.push(argv);
+    const reply = argv.includes('--shareable') ? { skills: [{ name: 'deploy-checks', status: 'new' }, { name: 'house-style', status: 'changed', by: 'Alice' }] }
+      : argv.includes('--share') ? { shared: true, name: 'deploy-checks' } : argv.includes('--skip') ? { skipped: true } : null;
+    return { value: { exitCode: 0, stdout: reply ? JSON.stringify(reply) : argv.includes('team-pane') ? PANE : '', stderr: '' } };
+  });
   on('env.get', () => ({ value: '0' }));
   on('session.id', () => ({ value: 'session-1' }));
   on('command.register', () => ({ value: undefined }));
@@ -41,62 +53,62 @@ test('Team pane: AI Teammates, Keys, Watchers, People folded per person, Recomme
   on('session.start', ($, e) => e);
   on('command.run', () => ({}));
   on('prompt.fill', ($, e) => { filled.push(String(e.text)); return { isFilled: true }; });
+  on('prompt.submit', ($, e: any) => { submitted.push(String(e.text)); return { text: e.text }; });
   await $.session.start({ cwd: '/tmp' });
   await $.command.run({ command: 'agentworks', args: '' });
   for (const surface of ['terminal', 'desktop'] as const) {
     const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface,
       props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
-    expect(await pane.find({ type: 'Text', text: 'AI Teammates (1)' })).toBeDefined();
-    expect(await pane.find({ type: 'Button', text: 'Deploy Helper ›' })).toBeDefined();
-    expect(await pane.find({ type: 'Text', text: 'Alice · Collaborate' })).toBeDefined();
-    expect(await pane.find({ type: 'Text', text: '🚀' })).toBeDefined();
-    expect(await pane.find({ type: 'Text', text: 'Keys (1)' })).toBeDefined();
-    expect(await pane.find({ type: 'Button', text: 'API_KEY ›' })).toBeDefined();
-    expect(await pane.find({ type: 'Text', text: 'Watchers (1)' })).toBeDefined();
-    expect(await pane.find({ type: 'Text', text: 'Bug reports' })).toBeDefined();
-    expect(await pane.find({ type: 'Button', text: '+ Watch a Slack channel' })).toBeDefined();
-    for (const gone of ['Needs you', 'Asks for this agent (1)', 'Working now', 'Keys & Watchers']) expect(await pane.find({ type: 'Text', text: gone })).toBeUndefined();
-    // Recommended lists only to-dos; Slack (ready) and done items are not listed, Team setup steps fold into one line.
-    expect(await pane.find({ type: 'Text', text: 'Recommended (1 to do)' })).toBeDefined();
-    expect(await pane.find({ type: 'Button', text: 'Link GitHub issues ›' })).toBeDefined();
-    expect(await pane.find({ type: 'Button', text: 'Slack ›' })).toBeUndefined();
-    expect(await pane.find({ type: 'Button', text: 'Apply the Team theme ›' })).toBeUndefined();
-    expect(await pane.find({ type: 'Button', text: '▸ 1 Team setup step' })).toBeDefined();
-    // Each teammate is one line that opens into their agents; your own agents are one line too.
-    expect(await pane.find({ type: 'Text', text: 'Bob' })).toBeDefined();
-    expect(await pane.find({ type: 'Button', text: '▸ 3 agents' })).toBeDefined();
-    expect(await pane.find({ type: 'Button', text: '▸ 2' })).toBeDefined();
-    expect(await pane.find({ type: 'Button', text: 'builder ›' })).toBeUndefined();
-    await pane.press({ key: 'who-p:Bob' });
-    await pane.redraw();
-    expect(await pane.find({ type: 'Button', text: 'builder ›' })).toBeDefined();
-    // CLI names are matched whatever their case; a worker folds under its parent.
-    expect(await pane.find({ type: 'Text', text: '✳ Claude · 1 worker' })).toBeDefined();
-    expect(await pane.find({ type: 'Button', text: 'tester ›' })).toBeUndefined();
-    await pane.press({ key: 'tree-p:Bob|b-1' });
-    await pane.redraw();
-    expect(await pane.find({ type: 'Button', text: 'tester ›' })).toBeDefined();
-    // Pressing a name puts an ask in the chat box; no chat view opens and nothing else is read.
+    const sees = async (type: 'Text' | 'Button', ...texts: string[]) => { for (const text of texts) expect(await pane.find({ type, text })).toBeDefined(); };
+    const gone = async (type: 'Text' | 'Button', ...texts: string[]) => { for (const text of texts) expect(await pane.find({ type, text })).toBeUndefined(); };
+    const press = async (key: string) => { await pane.press({ key }); await new Promise(r => setTimeout(r, 20)); await pane.redraw(); };
+    await sees('Text', 'Set up once', 'Ask', 'Skills', 'Apps and keys', 'Example Crew');
+    // Only what is left to do; a skill with scripts waits for a review.
+    await sees('Text', 'Google', 'Run the app locally', 'Ops hooks');
+    await gone('Text', 'Apply the Team theme', 'acme/handbook', 'Slack');
+    await sees('Button', 'Connect', 'Copy link', 'Set up', 'Skip', 'Review');
+    // One row for each slash command, by the name it really has here.
+    await sees('Button', 'aw-release-notes ›', 'lint-js ›', 'lint-css ›', 'Share a skill');
+    await gone('Button', 'Lint kit ›', 'Install');
+    await sees('Button', 'Slack ›', 'API_KEY ›', 'Deploy Helper ›', 'reviewer ›', 'builder ›', '▸ Your agents (2)', '▸ 1 Slack Watcher');
+    await gone('Button', 'tester ›', 'my-helper ›');
+    await press('kids-ask-b-1');
+    await sees('Button', 'tester ›');
+    await press('kids-ask-b-1');
     const before = runs.length;
-    await pane.press({ key: 'ask-p:Bob|b-1' });
-    expect(filled.at(-1)).toBe('Ask Bob’s builder: ');
+    for (const [key, text] of [
+      ['ask-b-1', 'Ask Bob’s builder: '], ['ai-ai:p-priv:deploy', 'Ask Alice’s Deploy Helper: '], ['skill-aw-release-notes', '/aw-release-notes '],
+      ['key-secret:API_KEY', 'Use the AgentWorks key API_KEY to '], ['app-org_app:Slack', 'With an AgentWorks Watcher, watch the Slack channel #'],
+      ['set-step-1', 'Set up “Run the app locally” from Recommended.'], ['set-plugin:ops', 'Review and install the plugin “Ops hooks”.'],
+    ]) {
+      await press(key);
+      expect(filled.at(-1)).toBe(text);
+    }
     expect(runs.length).toBe(before);
-    await pane.press({ key: 'ai-ask-0' });
-    expect(filled.at(-1)).toBe('Ask Alice’s Deploy Helper: ');
-    await pane.redraw();
-    expect(await pane.find({ type: 'Button', text: 'Refresh' })).toBeDefined();
-    expect(await pane.find({ type: 'Button', text: '‹ People' })).toBeUndefined();
-    await pane.press({ key: 'tree-p:Bob|b-1' });
-    await pane.press({ key: 'who-p:Bob' });
+    await press('skip-step-1');
+    expect(runs.some(r => r.includes('"--skip","step-1"'))).toBe(true);
+    // Share a skill: nothing is shared until a skill is picked and Share is pressed.
+    const sharedBefore = runs.filter(r => r.includes('"--share"')).length;
+    await press('share');
+    await sees('Button', '○ deploy-checks', '● Example Crew (this project)', '○ Whole organization');
+    await sees('Text', 'New', 'Changed · shared by Alice', 'Pick a skill first.');
+    await press('pick-deploy-checks');
+    await press('who-company');
+    expect(runs.filter(r => r.includes('"--share"')).length).toBe(sharedBefore);
+    await press('share-now');
+    expect(runs.at(-2) + runs.at(-1)).toContain('"--share","deploy-checks","--with","company"');
+    await sees('Text', 'Shared /deploy-checks', 'Everyone in your organization gets it in the next Claude chat. Nobody installs anything.');
+    await press('done');
+    await sees('Text', 'Apps and keys');
     await pane.unmount();
   }
+  expect(submitted).toEqual([]);
 });
 
-test('Unjoined Team pane shows org Teams, AI Teammates, keys, and 1-click project connect', async ($, on) => {
+test('side pane before joining a project: sign-in links, AI Teammates, keys and Join', async ($, on) => {
   const UNJOINED = JSON.stringify({
     attached: true,
     server: 'agents.example.com',
-    org_teams: ['Engineering', 'Product'],
     ai_teammates: [
       { id: 'ai:p-1:deploy', name: 'Deploy Helper', person: 'Alice', project: 'Release Space', access: 'ask', online: true },
       { id: 'ai:p-2:mine', mine: true, name: 'My Docs Bot', person: 'You', project: 'Docs', access: 'collaborate', online: true },
@@ -107,13 +119,19 @@ test('Unjoined Team pane shows org Teams, AI Teammates, keys, and 1-click projec
       { id: 'proj-3', name: 'docs', mine: true },
     ],
     kit: [
+      { id: 'org_app:Slack', kind: 'connect_app', title: 'Slack', state: 'none', action: 'set_up' },
       { id: 'org_app:Zendesk', kind: 'connect_app', title: 'Zendesk', state: 'available', action: 'use_here' },
       { id: 'secret:STRIPE_KEY', kind: 'secret', key_mode: 'masked', title: 'STRIPE_KEY', state: 'available', action: 'use_here' },
       { id: 'brain:acme/handbook', kind: 'brain', title: 'acme/handbook', state: 'available', local_copy: true, action: 'use_here' },
     ],
   });
   const joins: string[] = [];
+  const connects: string[] = [];
   on('process.run', ($, e) => {
+    if (JSON.stringify(e).includes('--connect')) {
+      connects.push(JSON.stringify(e));
+      return { value: { exitCode: 0, stdout: JSON.stringify({ opened: false, copied: true, name: 'Slack' }) + '\n', stderr: '' } };
+    }
     if (JSON.stringify(e).includes('--join')) {
       joins.push(JSON.stringify(e));
       return { value: { exitCode: 0, stdout: JSON.stringify({ joined: true }) + '\n', stderr: '' } };
@@ -132,15 +150,20 @@ test('Unjoined Team pane shows org Teams, AI Teammates, keys, and 1-click projec
   const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface: 'desktop',
     props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
   expect(await pane.find({ type: 'Text', text: 'Connected to agents.example.com' })).toBeDefined();
-  expect(await pane.find({ type: 'Text', text: 'Teams: Engineering, Product' })).toBeDefined();
-  expect(await pane.find({ type: 'Text', text: 'AI Teammates (2)' })).toBeDefined();
   expect(await pane.find({ type: 'Button', text: 'Deploy Helper ›' })).toBeDefined();
-  expect(await pane.find({ type: 'Text', text: 'Yours · Collaborate' })).toBeDefined();
-  // Keys have their own section; ready apps and Brain are not to-dos, and without Slack there is no Watchers section.
   expect(await pane.find({ type: 'Button', text: 'STRIPE_KEY ›' })).toBeDefined();
-  expect(await pane.find({ type: 'Button', text: 'Zendesk ›' })).toBeUndefined();
-  expect(await pane.find({ type: 'Text', text: 'Watchers' })).toBeUndefined();
-  expect(await pane.find({ type: 'Button', text: '+ Watch a Slack channel' })).toBeUndefined();
+  expect(await pane.find({ type: 'Button', text: 'Zendesk ›' })).toBeDefined();
+  // Slack is a sign-in to do first; watching a channel is offered only after it.
+  expect(await pane.find({ type: 'Text', text: 'Slack' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'Slack ›' })).toBeUndefined();
+  // Nobody to share with (no Team yet): no Share a skill.
+  expect(await pane.find({ type: 'Button', text: 'Share a skill' })).toBeUndefined();
+  // Copy link never opens the default browser (it is often the wrong one).
+  await pane.press({ key: 'copy-org_app:Slack' });
+  await pane.redraw();
+  expect(connects.length).toBe(1);
+  expect(connects[0]).toContain('--copy');
+  expect(await pane.find({ type: 'Text', text: 'Link copied. Paste it within 5 minutes into a browser where you’re signed in to AgentWorks, then press Refresh here.' })).toBeDefined();
   // Project names are plain text; only a separate Join button joins (a name used to be the join button).
   // This folder's project shows; the rest fold into one line, the person's own first (twenty Join buttons filled the pane).
   expect(await pane.find({ type: 'Text', text: 'ai-work' })).toBeDefined();
@@ -198,7 +221,7 @@ test('a failed or slow refresh keeps the last list and never holds the end of a 
   expect(Date.now() - started < 400).toBe(true);
   await new Promise(r => setTimeout(r, 800));
   await pane.redraw();
-  expect(await pane.find({ type: 'Text', text: 'AI Teammates (1)' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'Deploy Helper ›' })).toBeDefined();
   expect(await pane.find({ type: 'Text', text: /Couldn’t refresh/ })).toBeDefined();
   await pane.unmount();
 });
@@ -210,32 +233,6 @@ test('chipLabel keeps the project and what needs you, drops sharing and online c
   expect(chipLabel('AgentWorks · Project Design workspace · Shared with everyone here · 1 person · 2 agents online · 0 new')).toBe('AgentWorks · Design workspace');
   expect(chipLabel('AgentWorks · Project Design workspace · Shared with everyone here · ⚠ overlap: auth.go (Alex)')).toBe('AgentWorks · Design workspace · ⚠ overlap: auth.go (Alex)');
   expect(chipLabel('AgentWorks · Project Design workspace · Not shared · 1 new')).toBe('AgentWorks · Design workspace · 1 new');
-});
-
-test('fillKit submits Recommended action via $.prompt.submit and falls back to $.prompt.fill on drop', async ($, on) => {
-  const submitted: string[] = [];
-  const filled: string[] = [];
-  let dropNext = '';
-  on('ui.invalidate', () => ({ value: undefined }));
-  on('prompt.submit', (_$, e: any) => {
-    submitted.push(e.text);
-    return dropNext ? { drop: dropNext } : { text: e.text };
-  });
-  on('prompt.fill', (_$, e: any) => {
-    filled.push(e.text);
-    return { isFilled: true };
-  });
-
-  // fillKit is called with the hooks' $; the test $ has no ui.invalidate, so hand it only what fillKit uses.
-  const kit$: any = { prompt: { submit: (a: any) => $.prompt.submit(a), fill: (a: any) => $.prompt.fill(a) }, ui: { invalidate() {} } };
-  await fillKit(kit$, { title: 'Zendesk', prompt: 'Use Zendesk from AgentWorks.' });
-  expect(submitted).toEqual(['Use Zendesk from AgentWorks.']);
-  expect(filled).toEqual([]);
-
-  dropNext = 'busy';
-  await fillKit(kit$, { title: 'Deploy skill', prompt: 'Install deploy skill.' });
-  expect(submitted).toEqual(['Use Zendesk from AgentWorks.', 'Install deploy skill.']);
-  expect(filled).toEqual(['Install deploy skill.']);
 });
 
 test('connectApp invokes agentworks plugin team-pane claude --connect for browser OAuth', async () => {
