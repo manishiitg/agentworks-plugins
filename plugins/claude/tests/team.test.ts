@@ -220,6 +220,8 @@ test('askLine says whose agent it is and adds the address only when a name is am
   expect(askLine(mine, [mine, bobs])).toBe('Ask builder (agent:me/1): ');
   expect(askLine(bobs, [mine, bobs])).toBe('Ask Bob’s builder: ');
   expect(askLine(bobs, [bobs, bobs2])).toBe('Ask Bob’s builder (agent:bob/1): ');
+  // Shown by its project's name (#10169), which nobody can look it up by.
+  expect(askLine({ ...bobs, name: 'Website', byProject: true }, [bobs])).toBe('Ask Bob’s Website (agent:bob/1): ');
 });
 
 // A slow server or a deploy restart replaced the whole pane with "Couldn’t reach the AgentWorks app", and an open pane

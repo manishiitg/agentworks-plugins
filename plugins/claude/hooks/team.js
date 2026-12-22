@@ -277,7 +277,7 @@ export function teamSections(d) {
   if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Ask your agent to connect this chat to AgentWorks. Then the people and agents in your project show here.'] };
   const aiTeammates = (d.ai_teammates || []).map(a => ({
     id: String(a.id || ''), mine: !!a.mine, name: clean(a.name, 60), person: clean(a.person, 40), online: a.online !== false,
-    address: clean(a.address, 120), icon: clean(a.icon, 8), ai: true,
+    address: clean(a.address, 120), icon: clean(a.icon, 8), ai: true, byProject: !!a.project && a.project === a.name,
   }));
   const watchers = (d.watchers || []).map(w => ({ id: String(w.id || ''), name: clean(w.name, 80), where: clean(w.where, 80), project: clean(w.project, 60), on: !!w.on }))
     .filter(w => w.name);
@@ -362,11 +362,11 @@ const CLI_MARK = { claude: '✳', codex: '◎', cursor: '▲', muse: '◆', pi: 
 export const cliMark = cli => CLI_MARK[String(cli || '').trim().replace(/ code$/i, '').toLowerCase()] || '•';
 
 // Pressing an agent or AI Teammate starts an ask in the prompt box; nothing is sent for the person. The line says
-// whose agent it is, and carries its address when another listed agent has the same name, so the ask can't go to the
-// wrong one.
+// whose agent it is, and carries its address when another listed agent has the same name, or when it is shown by its
+// project's name, so the ask can't go to the wrong one.
 export function askLine(a, listed) {
   const same = listed.some(b => b.name.toLowerCase() === a.name.toLowerCase() && b.address !== a.address && (a.mine || b.person === a.person));
-  return 'Ask ' + (a.mine || !a.person ? '' : a.person + '’s ') + a.name + (same && a.address ? ' (' + a.address + ')' : '') + ': ';
+  return 'Ask ' + (a.mine || !a.person ? '' : a.person + '’s ') + a.name + ((same || a.byProject) && a.address ? ' (' + a.address + ')' : '') + ': ';
 }
 
 const SHARED_BY = { team: 'Team', org_team: 'Team', org: 'Organization' };
@@ -376,7 +376,7 @@ const SHARED_BY = { team: 'Team', org_team: 'Team', org: 'Organization' };
 // this Mac (/agentworks chip alone switches it).
 export async function registerAgentworksCommand($) {
   try {
-    await $.command.register({ name: 'agentworks', description: 'Open the AgentWorks side pane: ask agents, use and share skills, apps and keys. /agentworks chip off|on hides or shows the AgentWorks chip.', argumentHint: '[chip off|on]' });
+    await $.command.register({ name: 'agentworks', description: 'Open the AgentWorks side pane: ask agents, use and share skills, use keys, watch Slack. /agentworks chip off|on hides or shows the AgentWorks chip.', argumentHint: '[chip off|on]' });
   } catch { /* a user skill named agentworks owns the name; the chip above the prompt still opens the pane */ }
 }
 
