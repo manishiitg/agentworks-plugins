@@ -134,6 +134,16 @@ test('side pane before joining a project: sign-in links, AI Teammates, keys and 
       { id: 'brain:acme/handbook', kind: 'brain', title: 'acme/handbook', state: 'available', local_copy: true, action: 'use_here' },
     ],
   });
+  const SIGNED_IN = UNJOINED.replace('"title":"Slack","state":"none"', '"title":"Slack","account":"Example (@owner)","state":"available"');
+  let signedIn = false;
+  const checks: (() => void)[] = [];
+  const look = async () => {
+    checks.shift()!();
+    await new Promise(done => setTimeout(done, 30));
+    await pane.redraw();
+  };
+  // A timer goes off when its answer arrives, so the pane's 6-second look is held until the test lets it go.
+  on('clock.after', ($, e: any) => (e.ms === 6000 ? new Promise(done => checks.push(() => done({ value: undefined }))) : { value: undefined }));
   const joins: string[] = [];
   const connects: string[] = [];
   on('process.run', ($, e) => {
@@ -145,7 +155,7 @@ test('side pane before joining a project: sign-in links, AI Teammates, keys and 
       joins.push(JSON.stringify(e));
       return { value: { exitCode: 0, stdout: JSON.stringify({ joined: true }) + '\n', stderr: '' } };
     }
-    return { value: { exitCode: 0, stdout: e.argv?.includes('team-pane') || JSON.stringify(e).includes('team-pane') ? UNJOINED + '\n' : '', stderr: '' } };
+    return { value: { exitCode: 0, stdout: e.argv?.includes('team-pane') || JSON.stringify(e).includes('team-pane') ? (signedIn ? SIGNED_IN : UNJOINED) + '\n' : '', stderr: '' } };
   });
   on('env.get', () => ({ value: '0' }));
   on('session.id', () => ({ value: 'session-unjoined' }));
@@ -172,7 +182,18 @@ test('side pane before joining a project: sign-in links, AI Teammates, keys and 
   await pane.redraw();
   expect(connects.length).toBe(1);
   expect(connects[0]).toContain('--copy');
-  expect(await pane.find({ type: 'Text', text: 'Link copied. Paste it within 5 minutes into a browser where you’re signed in to AgentWorks, then press Refresh here.' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'Link copied. Paste it within 5 minutes into a browser where you’re signed in to AgentWorks and finish signing in. This pane updates by itself.' })).toBeDefined();
+  // #10077: nobody presses Refresh. The pane looks again until the sign-in is there, then names the account.
+  expect(checks.length).toBe(1);
+  await look();
+  expect(await pane.find({ type: 'Button', text: 'Slack ›' })).toBeUndefined();
+  expect(checks.length).toBe(1);
+  signedIn = true;
+  await look();
+  expect(await pane.find({ type: 'Button', text: 'Slack ›' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'Watch a channel · Example (@owner)' })).toBeDefined();
+  expect(await pane.find({ type: 'Text', text: 'Slack is connected.' })).toBeDefined();
+  expect(checks.length).toBe(0);
   // Project names are plain text; only a separate Join button joins (a name used to be the join button).
   // This folder's project shows; the rest fold into one line, the person's own first (twenty Join buttons filled the pane).
   expect(await pane.find({ type: 'Text', text: 'ai-work' })).toBeDefined();

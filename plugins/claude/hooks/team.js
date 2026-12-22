@@ -2,7 +2,7 @@
 // (agentworks plugin team-pane). One rule: pressing a name starts Claude's message box with it ("Ask <name>: ",
 // "/<skill> ", "Use <app> …"); nothing is sent until the person presses Enter. Four parts: Set up once (sign-ins, what
 // the Team recommends, skills with scripts; gone when empty), Ask, Skills (with Share a skill), Apps and keys.
-// Refreshes at session start, turn end and on Refresh, never on a timer.
+// Refreshes at session start, turn end and on Refresh; on a timer only while a sign-in it started is being finished.
 const PANE = 'agentworks-team';
 let open = false;
 let busy = false;
@@ -37,11 +37,15 @@ async function joinProject($, p, drawnFor) {
   $.ui.invalidate('ui.render');
 }
 
-export async function refreshTeam($) {
+// quiet: a check nobody asked for, so the button doesn't flicker.
+export async function refreshTeam($, quiet) {
   if (!open) return;
   const request = ++revision;
-  busy = true;
-  $.ui.invalidate('ui.render');
+  if (!quiet) {
+    busy = true;
+    if (connectNote && connectNote.done) connectNote = null;
+    $.ui.invalidate('ui.render');
+  }
   const next = await readPane($, []);
   if (request !== revision) return;
   // A slow server or a deploy restart keeps the last good list and says so; it never wipes the pane.
@@ -56,7 +60,7 @@ export async function refreshTeam($) {
 
 // The server finishes a sign-in only for the person who started it, so the browser must be signed in to AgentWorks; it
 // waits 5 minutes for the sign-in (oauth_routes.go).
-const PASTE_HINT = 'Paste it within 5 minutes into a browser where you’re signed in to AgentWorks, then press Refresh here.';
+const PASTE_HINT = 'Paste it within 5 minutes into a browser where you’re signed in to AgentWorks and finish signing in. This pane updates by itself.';
 
 async function readPane($, extra, timeoutMs) {
   try {
@@ -70,6 +74,34 @@ async function readPane($, extra, timeoutMs) {
 // Sign-in: which app is being asked for a link ({ title, copy }) and what came of the last one ({ title, text, ok }).
 let connecting = null;
 let connectNote = null;
+// The sign-in being finished in a browser: { title, until }. The pane looks for it until then (the link's own 5 minutes),
+// so nobody has to press Refresh or guess (owner, 22 Dec).
+let waiting = null;
+const SIGN_IN_CHECK_MS = 6000;
+const SIGN_IN_WAIT_MS = 5 * 60000;
+
+const appReady = k => k.state === 'done' || k.state === 'available';
+
+function waitForSignIn($, title) {
+  const mine = waiting = { title, until: Date.now() + SIGN_IN_WAIT_MS };
+  const next = () => { try { $.clock.after(SIGN_IN_CHECK_MS, check); } catch { waiting = null; } };
+  const check = async () => {
+    if (waiting !== mine) return;
+    if (!open) { waiting = null; return; } // opening the pane again reads everything
+    await refreshTeam($, true);
+    if (waiting !== mine) return;
+    const app = ((data && data.kit) || []).find(k => k.kind === 'connect_app' && k.title === title && appReady(k));
+    if (app) {
+      waiting = null;
+      connectNote = { title, text: clean(title, 80) + ' is connected.', ok: true, done: true };
+    } else if (Date.now() >= mine.until) {
+      waiting = null;
+      connectNote = { title, text: 'The sign-in wasn’t finished in time. Press Connect or Copy link for a new one.', ok: false };
+    } else return next();
+    $.ui.invalidate('ui.render');
+  };
+  next();
+}
 let skipping = '';
 let skipError = '';
 // What is unfolded, keyed by list; everything starts folded.
@@ -113,6 +145,7 @@ export async function setChip($, show) {
 export async function connectApp($, k, crewId, copy) {
   if (!k || connecting) return null;
   connecting = { title: k.title, copy: !!copy };
+  waiting = null;
   connectNote = null;
   $.ui.invalidate('ui.render');
   const extra = ['--connect', k.title, ...(copy ? ['--copy'] : []), ...(crewId ? ['--crew-id', crewId] : [])];
@@ -121,13 +154,14 @@ export async function connectApp($, k, crewId, copy) {
   const name = clean(k.title, 80);
   const note = (text, ok = true) => { connectNote = { title: k.title, text, ok }; };
   if (r.connected) {
-    note(clean(r.message, 220) || name + ' is connected and ready.');
     await refreshTeam($);
-  } else if (r.opened) note(clean(r.message, 220) || 'Opened ' + name + ' sign-in in your browser. Finish signing in, then press Refresh.');
+    connectNote = { title: k.title, text: clean(r.message, 220) || name + ' is connected.', ok: true, done: true };
+  } else if (r.opened) note(clean(r.message, 220) || 'Opened ' + name + ' sign-in in your browser. Finish signing in there. This pane updates by itself.');
   else if (r.copied) note('Link copied. ' + PASTE_HINT);
   // No clipboard here (a remote machine, for example): show the link to copy by hand.
   else if (copy && r.auth_url) note('Copy this link. ' + PASTE_HINT + ' ' + String(r.auth_url));
   else note(clean(r.error || (copy ? 'Couldn’t copy the link. Run agentworks update in a terminal, then try again.' : 'Couldn’t open ' + name + ' sign-in.'), 220), false);
+  if (connectNote.ok && !connectNote.done) waitForSignIn($, k.title);
   $.ui.invalidate('ui.render');
   return r;
 }
@@ -252,11 +286,11 @@ export function teamSections(d) {
     .filter(w => w.name);
   const kit = (d.kit || []).map(k => ({
     id: String(k.id || ''), kind: clean(k.kind, 32), title: clean(k.title, 160), purpose: clean(k.purpose, 200),
-    provenance: clean(k.provenance, 24), state: clean(k.state, 16) || 'none', prompt: clean(k.prompt, 320),
+    account: clean(k.account, 80), provenance: clean(k.provenance, 24), state: clean(k.state, 16) || 'none', prompt: clean(k.prompt, 320),
     scripts: !!k.scripts, edited: !!k.edited, commands: (k.commands || []).map(x => clean(x, 80)).filter(Boolean),
     steps: (k.steps || []).length, done: Number(k.done) || 0, keys: (k.keys || []).slice(0, 12).map(x => clean(x, 80)),
   }));
-  const ready = k => k.state === 'done' || k.state === 'available';
+  const ready = appReady;
   const base = {
     server: clean(d.server, 120), crewId: clean(d.crew_id, 120), aiTeammates, watchers,
     todo: kit.filter(k => !ready(k) && k.kind !== 'brain' && (!SKILL_KINDS.includes(k.kind) || k.scripts)).sort((x, y) => todoRank(x) - todoRank(y)),
@@ -499,8 +533,9 @@ async function renderTeam($, e, next) {
     if (!apps.length && !(s.keys || []).length && !watchers.length) return;
     rows.push(heading('Apps and keys'));
     list('apps-more', apps, 'more apps', k => {
-      if (/slack/i.test(k.title)) name('app-' + k.id, '●', k.title, 'Watch a channel', WATCH_PROMPT);
-      else name('app-' + k.id, '●', k.title, SHARED_BY[k.provenance] || '', 'Use ' + k.title + ' through AgentWorks to ');
+      if (/slack/i.test(k.title)) name('app-' + k.id, '●', k.title, ['Watch a channel', k.account].filter(Boolean).join(' · '), WATCH_PROMPT);
+      else name('app-' + k.id, '●', k.title, k.account || SHARED_BY[k.provenance] || '', 'Use ' + k.title + ' through AgentWorks to ');
+      if (connectNote && connectNote.done && connectNote.title === k.title) say('ready-' + k.id, connectNote.text, { dimColor: false, color: 'success' });
     });
     if (watchers.length) rows.push(fold('watchers', count(watchers.length, 'Slack Watcher', 'Slack Watchers')));
     if (unfolded.watchers) watchers.forEach(w => line('watch-' + w.id, [
