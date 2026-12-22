@@ -149,7 +149,7 @@ async function openShare($, targets) {
   $.ui.invalidate('ui.render');
   const r = await readPane($, ['--shareable'], 15000);
   if (share !== mine) return; // closed or opened again meanwhile
-  share.skills = (r.skills || []).map(x => ({ name: clean(x.name, 80), about: clean(x.about, 160), status: clean(x.status, 16), by: clean(x.by, 40) })).filter(x => x.name);
+  share.skills = (r.skills || []).map(x => ({ name: clean(x.name, 80), about: clean(x.about, 160), status: clean(x.status, 16), by: clean(x.by, 40), stop: !!x.stop })).filter(x => x.name);
   if (!r.skills) share.error = clean(r.error || 'Couldn’t list your skills. Run agentworks update in a terminal, then try again.', 200);
   $.ui.invalidate('ui.render');
 }
@@ -157,7 +157,7 @@ async function openShare($, targets) {
 async function shareSkill($, targets) {
   const mine = share;
   if (!mine || mine.busy || !mine.pick) return;
-  mine.busy = true;
+  mine.busy = 'share';
   mine.error = '';
   $.ui.invalidate('ui.render');
   const r = await readPane($, ['--share', mine.pick, '--with', mine.who], 28000);
@@ -166,6 +166,22 @@ async function shareSkill($, targets) {
     mine.done = { name: clean(r.name, 80) || mine.pick, who: 'Everyone in ' + (mine.who === 'company' ? 'your organization' : (targets.find(t => t.id === mine.who) || {}).name || 'your Team').replace(' (this project)', ''), scripts: !!r.scripts };
     refreshTeam($); // the list behind this screen; the person doesn't wait for it
   } else mine.error = clean(r.error || 'Couldn’t share it. Try again.', 240);
+  $.ui.invalidate('ui.render');
+}
+
+// Stops sharing the picked skill with everyone who has it; the person's own copy stays on this Mac.
+async function unshareSkill($) {
+  const mine = share;
+  if (!mine || mine.busy || !mine.pick) return;
+  mine.busy = 'stop';
+  mine.error = '';
+  $.ui.invalidate('ui.render');
+  const r = await readPane($, ['--unshare', mine.pick], 28000);
+  mine.busy = false;
+  if (r.unshared) {
+    mine.done = { name: clean(r.name, 80) || mine.pick, stopped: true };
+    refreshTeam($);
+  } else mine.error = clean(r.error || 'Couldn’t stop sharing it. Try again.', 240);
   $.ui.invalidate('ui.render');
 }
 
@@ -534,8 +550,8 @@ async function renderTeam($, e, next) {
     const back = () => { share = null; redraw(); };
     rows.push(Button({ key: 'back', label: '‹ Back', plain: true, onPress: back }));
     if (share.done) {
-      say('shared', 'Shared /' + share.done.name, { dimColor: false, color: 'success', weight: 'semibold' });
-      say('shared-who', share.done.who + (share.done.scripts ? ' can review and install it from this pane, because it has scripts.' : ' gets it in the next Claude chat. Nobody installs anything.'));
+      say('shared', (share.done.stopped ? 'Stopped sharing /' : 'Shared /') + share.done.name, { dimColor: false, color: 'success', weight: 'semibold' });
+      say('shared-who', share.done.stopped ? 'It goes away for everyone in their next Claude chat, except copies they changed. Yours stays on this Mac.' : share.done.who + (share.done.scripts ? ' can review and install it from this pane, because it has scripts.' : ' gets it in the next Claude chat. Nobody installs anything.'));
       rows.push(Button({ key: 'done', label: 'Done', onPress: back }));
       return;
     }
@@ -552,7 +568,12 @@ async function renderTeam($, e, next) {
       rows.push(heading('Who gets it'));
       s.shareWith.forEach(t => choice('who-' + t.id, share.who === t.id, t.name, '', () => { share.who = t.id; }));
       gap('go');
-      if (share.pick) rows.push(Button({ key: 'share-now', label: share.busy ? 'Sharing…' : 'Share ' + share.pick, onPress: () => shareSkill($, s.shareWith) }));
+      if (share.pick) {
+        line('do-share', [
+          Button({ key: 'share-now', label: share.busy === 'share' ? 'Sharing…' : 'Share ' + share.pick, onPress: () => shareSkill($, s.shareWith) }),
+          ...(share.skills.some(k => k.name === share.pick && k.stop) ? [Button({ key: 'unshare', label: share.busy === 'stop' ? 'Stopping…' : 'Stop sharing', plain: true, onPress: () => unshareSkill($) })] : []),
+        ]);
+      }
       else say('share-pick', 'Pick a skill first.');
       say('share-check', 'Its files are checked for keys and passwords first.');
     }

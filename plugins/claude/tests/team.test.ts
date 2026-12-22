@@ -41,8 +41,8 @@ test('side pane: Set up once, Ask, Skills, Apps and keys; a name fills the messa
   on('process.run', ($, e) => {
     const argv = JSON.stringify(e);
     runs.push(argv);
-    const reply = argv.includes('--shareable') ? { skills: [{ name: 'deploy-checks', status: 'new' }, { name: 'house-style', status: 'changed', by: 'Alice' }] }
-      : argv.includes('--share') ? { shared: true, name: 'deploy-checks' } : argv.includes('--skip') ? { skipped: true } : null;
+    const reply = argv.includes('--shareable') ? { skills: [{ name: 'deploy-checks', status: 'new' }, { name: 'house-style', status: 'changed', by: 'Alice' }, { name: 'my-notes', status: 'shared', by: 'Owner', stop: true }] }
+      : argv.includes('--share') ? { shared: true, name: 'deploy-checks' } : argv.includes('--unshare') ? { unshared: true, name: 'my-notes' } : argv.includes('--skip') ? { skipped: true } : null;
     return { value: { exitCode: 0, stdout: reply ? JSON.stringify(reply) : argv.includes('team-pane') ? PANE : '', stderr: '' } };
   });
   on('env.get', () => ({ value: '0' }));
@@ -98,6 +98,15 @@ test('side pane: Set up once, Ask, Skills, Apps and keys; a name fills the messa
     await press('share-now');
     expect(runs.at(-2) + runs.at(-1)).toContain('"--share","deploy-checks","--with","company"');
     await sees('Text', 'Shared /deploy-checks', 'Everyone in your organization gets it in the next Claude chat. Nobody installs anything.');
+    await press('done');
+    // Stop sharing shows only for one the server lets this person remove.
+    await press('share');
+    await press('pick-house-style');
+    await gone('Button', 'Stop sharing');
+    await press('pick-my-notes');
+    await press('unshare');
+    expect(runs.some(r => r.includes('"--unshare","my-notes"'))).toBe(true);
+    await sees('Text', 'Stopped sharing /my-notes');
     await press('done');
     await sees('Text', 'Apps and keys');
     await pane.unmount();
