@@ -1,6 +1,6 @@
 ---
 name: agentworks
-description: Connect, disconnect and find coding-agent chats through AgentWorks.
+description: Connect, disconnect and find coding-agent chats through AgentWorks, and run an agent online that works while the computer is off.
 disable-model-invocation: true
 ---
 
@@ -24,3 +24,13 @@ After attachment, set your own purpose: describe role, responsibilities and curr
 When the person asks to join or leave a Crew, use the crew skill and installed plugin tool action=join|leave: the project's name, or empty for the project whose folder this chat runs in. Never ask the person for an ID. The server resolves this exact attached Codex session, Crew instructions and any accepted local copy; never supply a session or path. With Team on, new joins are Shared with team and Answers only, with no change permission; with Team off only the person and their own agents can reach it. Rejoin preserves choices; Only me remains available. A saved Discovery publication stays saved but grants no access while joined.
 
 When the person asks to see their Team (what needs them, what is shared with this project, who is working, a teammate's agent) or types `/agentworks team`, call the `agentworks_team` tool. With no arguments it shows the Team; `agent` (an id from that list) opens one agent's recent chat when it is shared with them; `fork` (an id) copies a teammate's agent to the person's own Mac, only when they ask. In the Codex app it opens as a panel; in the terminal it returns text. Show its result as is.
+
+**Run an agent online.** For "run this online", "do this every morning" or "keep doing this while my laptop is off". Propose it first, in a few plain lines, and wait for a yes: a short name, what it does, when it runs ("every day at 9:00"), what goes with it (what you worked out here, which files, which keys by name), and that only they can use it until they share it. If a run sends, posts or changes something outside, say that the first run does it right away. After the yes, run this in the background, because it waits for the first run:
+`agentworks online start "NAME" --purpose "FEW WORDS" --job-file FILE --every "0 9 * * *" --do "WHAT EACH RUN DOES" --files PATH --key NAME`
+- Write the job into a temporary file, for someone who never saw this chat: the goal, the steps and commands that worked here, the rules, what not to do, and what to report. The agent works on the server. It has only the files and keys you send, not this computer, its folders or its logins.
+- Repeat `--files` and `--key` for more. Leave out `--every` and `--do` for an agent that only answers. `--no-first-run` waits for the schedule.
+- When it ends, tell them what the first run found, when it runs next, and that they can ask about it here by name.
+
+**Talk to their online agent.** `agentworks online ask "NAME" "MESSAGE"`, in the background when the answer may take minutes. Say it the way the person did. It keeps its own job and schedule, so changes are messages too: "From now on skip test payments", "Also send me a summary every Friday at 17:00", "Pause the daily run". For "what did it find?", `agentworks online ask "NAME"` alone shows its latest answer. `agentworks online add "NAME" --files PATH` sends newer files and `--key NAME` one more key. `agentworks online list` shows them all, with when each runs and its project ID.
+- Share it: ask who may only ask it and who may also change it, and wait for the answer. Find their IDs with `agentworks tools call workspace --input -` (JSON on stdin), `action=team_directory` (`crew_id` is its project ID). Then `action=team_agent_rule` with that `crew_id`, `agent_key` (its name), and `ask_who=people` with `ask_who_people` (or `ask_who=company` for everyone), and `collaborators` for the people who may change it; say first that those read its whole chat.
+- Delete it only after a clear yes, saying that its files, chat and schedules go too: `workspace` `action=delete` with its project ID as both `crew_id` and `confirm`.

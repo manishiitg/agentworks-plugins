@@ -65,7 +65,7 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 - **The AgentWorks bot in Slack** is different: people tag it, and the agent connected to that channel answers them.
 - **Workflow:** a saved job with fixed steps, for work that should run the same way each time. A schedule, a webhook or a person starts it, and every run keeps its result and cost.
 - **Goal:** a result you want, such as "every customer message answered within 2 hours". One agent owns it, plans the tasks, checks progress every day and asks you only when it is stuck. When you set up a Watcher or an agent, it may suggest one; saying no is fine. **Keep going** keeps one chat working until one job is done.
-- **Run online:** makes an online copy of an agent from your computer, with its setup, so work continues when the computer is off. Schedules and Watchers move with it.
+- **Run online:** makes an online copy of an agent from your computer, with its setup, so work continues when the computer is off. Schedules and Watchers move with it. In Claude Code, say "run this online every morning at 9": it starts an agent only you can use, and you ask it things or change its job from the same chat.
 
 ## What agents make
 
