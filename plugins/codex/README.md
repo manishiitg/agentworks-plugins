@@ -8,7 +8,7 @@ key with my team", "run this online every morning at 9".
 ## Codex app
 
 A separate Codex CLI or Node.js is not required. Install the AgentWorks CLI,
-sign in, and run `agentworks setup codex --hooks`, then restart Codex. Setup
+sign in, and run `agentworks setup codex`, then restart Codex. Setup
 uses the app's bundled command line when available. Otherwise it installs a
 checksum-verified package in a local marketplace in your Codex profile. It keeps
 disabled plugins disabled and leaves hook approval to you in **Settings → Hooks**.
@@ -29,7 +29,7 @@ You can also install through the app:
 6. Type `/agentworks attach` in the exact chat you want to connect.
 
 These labels were inspected in the macOS app's installed UI. If its marketplace
-menu is unavailable, use `agentworks setup codex --hooks`, then restart Codex.
+menu is unavailable, use `agentworks setup codex`, then restart Codex.
 It does not approve the app's hooks.
 
 The app and its bundled CLI use the same Codex home by default: plugin settings
@@ -60,7 +60,7 @@ codex plugin add agentworks-codex@agentworks
 Review hooks with `/hooks` and reload the CLI as needed.
 
 Install the AgentWorks CLI and sign in with `agentworks login`. Run
-`agentworks setup codex --hooks` first if the plugin is missing, then restart Codex.
+`agentworks setup codex` first if the plugin is missing, then restart Codex.
 `agentworks attach` from your terminal selects a verified live chat. Review and
 approve the provider's trust prompts; reload/restart the provider as it requires.
 Installation alone does not attach a conversation; selection or an in-chat person command does. The MCP child has only messaging

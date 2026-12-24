@@ -26,10 +26,10 @@ AgentWorks tools (projects, pages, schedules, Vault, skills), with the same acce
 checks as the app. There is nothing else to add and no second sign-in.
 
 What this gives up compared with the full plugin (`agentworks setup claude`):
-no turn-end delivery fallback if the live channel drops, and no automatic
+the chat does not know what is shared with you, no turn-end delivery fallback if the live channel drops, and no automatic
 reconnect after a restart (ask once: "connect this chat"). Joining another network (`--also`) is the person's own
 request, run by the agent as `agentworks attach --also LOGIN` in the chat; it is
 never a tool call.
 
-Use one plugin or the other: remove this one before installing `agentworks`
+Use one plugin or the other: setup keeps the one you choose. By hand, remove this one before installing `agentworks`
 (`claude plugin uninstall agentworks-tools@agentworks --scope user`).
