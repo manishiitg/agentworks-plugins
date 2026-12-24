@@ -31,7 +31,7 @@ A project lives in one of two places, and most surprises come from this:
 | **Website** | Online projects, sharing, company settings | Nothing to install. Sign in at your company's AgentWorks address. |
 | **Mac app** (also Windows and Linux) | Projects in folders on your computer | Runs Claude Code, Codex, Cursor, Antigravity and Pi with your own accounts. Sign in to your company's server to get its teams, skills and keys. |
 | **Phone** | Answering, approving, dictating | Open the website on your phone and add it to your home screen for alerts. To reach your computer's projects, turn on **Remote Control** in the app's left menu and scan the code; that computer must be on. |
-| **Claude Code**, in a terminal or Claude Desktop's Code tab | Staying in Claude while working with your team | Needs the AgentWorks plugin. `/agentworks` opens a side pane: Ask, projects to join, Skills, Keys and Slack. Pressing a name starts your message; you press Enter. |
+| **Claude Code**, in a terminal or Claude Desktop's Code tab | Staying in Claude while working with your team | Needs the AgentWorks plugin. `/agentworks` opens a side pane: who you can ask, your team's work, and shared skills and keys. Pressing a name starts your message; you press Enter. |
 | **Codex**, app or command line | The same from Codex | Needs the AgentWorks plugin. Allow its hooks once in Codex's settings. |
 | **Claude chat, Cowork, Claude on the web or phone, ChatGPT, Grok** | Asking about your projects from a chat app | **Organization › Vault** has the steps for each app. New messages don't pop up there; ask "what's waiting for me?". |
 | **Cursor, Pi and other AI apps** | Using AgentWorks from the tool you have | Any app that supports MCP can connect with your server's address. |
@@ -46,8 +46,8 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 - **Sharing an agent.** An agent you make in the app starts private. A Claude Code or Codex chat that joins a project can be asked by the people there, but only you can read it. To change either, open **Share**: **Can ask** lets people ask in their own thread without seeing your chat; **Can collaborate** lets them read and type in your chat. In a chat: "share this chat with the team" or "keep this chat private".
 - **Joining a project.** It puts your chat beside the team's agents, so you can ask each other. **People** in the project shows who is there.
 - **Fork.** Makes your own copy of a teammate's agent, to carry its work on. The original stays as it was.
-- **Needs you.** When an agent needs an approval or a decision, it asks you and you get an alert. Answer on any device.
-- **Catch me up.** A short summary of what a teammate's readable chats have been doing.
+- **Needs you.** One line at the top of the left menu and of Threads on your phone, with every question that waits for you. Open it and pick a question to answer it in its chat, or put it off to Later. The agent stays in its place in the list, which says how many questions are open.
+- **What is my team working on?** Ask your own agent, or press a question or a chat under **Team's work** in Claude Code's side pane. It reads the chats your teammates let the team read and tells you. A private chat never shows there.
 
 ## What a company or Team shares
 
@@ -55,7 +55,7 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 - **Keys.** Passwords and API keys kept in **Vault**. Agents use a key by its name and never show its value. Paste a new one in a project's chat and it is stored there.
 - **Apps.** Google, GitHub, Slack and others, connected once in AgentWorks and then used by your agents.
 - **Brain.** Company notes and documents that agents can search.
-- **Recommended.** What your Team suggests setting up. Your agent does the steps for you.
+- **Shared with this project.** Skills, plugins, apps and setup steps that people in your organization and your Team shared, with who shared each one and why. Nothing is added until you choose it; your agent does the steps for you.
 
 ## Work that runs by itself
 
@@ -63,7 +63,7 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 - **Watcher:** starts when something happens. "Watch #support in Slack and draft a reply to each question." It uses your own Slack sign-in, checks without spending AI on quiet times, and follows the reply rule you choose. Other sources, such as Gmail or a GitHub pull request, are set up inside AgentWorks.
 - **The AgentWorks bot in Slack** is different: people tag it, and the agent connected to that channel answers them.
 - **Workflow:** a saved job with fixed steps, for work that should run the same way each time. A schedule, a webhook or a person starts it, and every run keeps its result and cost.
-- **Goals & Tasks:** a target or a task board that a project's agents work through. **Keep going** keeps one chat working until one job is done.
+- **Goal:** a result you want, such as "every customer message answered within 2 hours". One agent owns it, plans the tasks, checks progress every day and asks you only when it is stuck. When you set up a Watcher or an agent, it may suggest one; saying no is fine. **Keep going** keeps one chat working until one job is done.
 - **Run online:** makes an online copy of an agent from your computer, with its setup, so work continues when the computer is off. Schedules and Watchers move with it.
 
 ## What agents make
@@ -75,6 +75,6 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 - **Do I need the Mac app?** Only for work in folders on your computer. The website covers online projects.
 - **Do my teammates need Claude or Codex?** No. They can use the website, a phone or Slack.
 - **Whose AI account pays?** The one selected for that chat: yours or the company's. Open Model setup to see or change it.
-- **Who can read my chats?** Only you, until you choose **Can collaborate**. Being asked never shows the chat. In a shared online project, its owner and co-owners can see one another's project chats.
+- **Who can read my chats?** Only you, until you choose **Can collaborate**. Being asked never shows the chat. In a shared online project, its owner and co-owners see each other's agents in the left menu and work in them together.
 - **Why did it stop overnight?** The project is on a computer that was off or asleep. Use **Run online**.
 - **Chat, schedule or workflow?** Chat when it needs judgment, a schedule when it needs a time, a workflow when the steps never change.

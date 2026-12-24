@@ -1,9 +1,9 @@
 // #3357, #9972 The AgentWorks side pane. It shows what the AgentWorks app returns for this exact attached session
 // (agentworks plugin team-pane). One rule: pressing a name starts Claude's message box with it ("Ask <name>: ",
-// "/<skill> ", "Use the AgentWorks key …"); nothing is sent until the person presses Enter. In order (owner, 22 Dec): Ask
-// (then Join a project when this chat is in none), Skills, Keys, Slack for Watchers, and what the Team recommends setting
-// up. No other app shows here; those are connected in AgentWorks.
-// Refreshes at session start, turn end and on Refresh; on a timer only while a sign-in it started is being finished.
+// "/<skill> ", "Use the AgentWorks key …"); nothing is sent until the person presses Enter. Claude Code has its own
+// tools; what it lacks is the rest of the company, so in order (owner, 23 Dec, #10433): Join a project when this chat is
+// in none, Ask, Team's work, and Skills and keys. Apps and setup are in AgentWorks.
+// Refreshes at session start, turn end and on Refresh, never on a timer.
 const PANE = 'agentworks-team';
 let open = false;
 let busy = false;
@@ -38,15 +38,11 @@ async function joinProject($, p, drawnFor) {
   $.ui.invalidate('ui.render');
 }
 
-// quiet: a check nobody asked for, so the button doesn't flicker.
-export async function refreshTeam($, quiet) {
+export async function refreshTeam($) {
   if (!open) return;
   const request = ++revision;
-  if (!quiet) {
-    busy = true;
-    if (connectNote && connectNote.done) connectNote = null;
-    $.ui.invalidate('ui.render');
-  }
+  busy = true;
+  $.ui.invalidate('ui.render');
   const next = await readPane($, []);
   if (request !== revision) return;
   // A slow server or a deploy restart keeps the last good list and says so; it never wipes the pane.
@@ -59,10 +55,6 @@ export async function refreshTeam($, quiet) {
   $.ui.invalidate('ui.render');
 }
 
-// The server finishes a sign-in only for the person who started it, so the browser must be signed in to AgentWorks; it
-// waits 5 minutes for the sign-in (oauth_routes.go).
-const PASTE_HINT = 'Paste it within 5 minutes into a browser where you’re signed in to AgentWorks and finish signing in. This pane updates by itself.';
-
 async function readPane($, extra, timeoutMs) {
   try {
     const result = await $.process.run(['agentworks', 'plugin', 'team-pane', 'claude', ...extra], { timeoutMs: timeoutMs || (extra.length ? 20000 : 6000) });
@@ -72,39 +64,6 @@ async function readPane($, extra, timeoutMs) {
   return { failed: true };
 }
 
-// Sign-in: which app is being asked for a link ({ title, copy }) and what came of the last one ({ title, text, ok }).
-let connecting = null;
-let connectNote = null;
-// The sign-in being finished in a browser: { title, until }. The pane looks for it until then (the link's own 5 minutes),
-// so nobody has to press Refresh or guess (owner, 22 Dec).
-let waiting = null;
-const SIGN_IN_CHECK_MS = 6000;
-const SIGN_IN_WAIT_MS = 5 * 60000;
-
-const appReady = k => k.state === 'done' || k.state === 'available';
-
-function waitForSignIn($, title) {
-  const mine = waiting = { title, until: Date.now() + SIGN_IN_WAIT_MS };
-  const next = () => { try { $.clock.after(SIGN_IN_CHECK_MS, check); } catch { waiting = null; } };
-  const check = async () => {
-    if (waiting !== mine) return;
-    if (!open) { waiting = null; return; } // opening the pane again reads everything
-    await refreshTeam($, true);
-    if (waiting !== mine) return;
-    const app = ((data && data.kit) || []).find(k => k.kind === 'connect_app' && k.title === title && appReady(k));
-    if (app) {
-      waiting = null;
-      connectNote = { title, text: clean(title, 80) + ' is connected.', ok: true, done: true };
-    } else if (Date.now() >= mine.until) {
-      waiting = null;
-      connectNote = { title, text: 'The sign-in wasn’t finished in time. Press Connect or Copy link for a new one.', ok: false };
-    } else return next();
-    $.ui.invalidate('ui.render');
-  };
-  next();
-}
-let skipping = '';
-let skipError = '';
 // What is unfolded, keyed by list; everything starts folded.
 const unfolded = {};
 // Share a skill, while it is open: { skills, pick, who, busy, error, done }.
@@ -139,44 +98,6 @@ export async function setChip($, show) {
   chipChanged();
   $.ui.invalidate('ui.render');
   return saved;
-}
-
-// Starts an app's sign-in: opens it in the default browser, or with copy puts the link on the clipboard so the person
-// can paste it into another browser (owner, 22 Dec: the default one is often the wrong one).
-export async function connectApp($, k, crewId, copy) {
-  if (!k || connecting) return null;
-  connecting = { title: k.title, copy: !!copy };
-  waiting = null;
-  connectNote = null;
-  $.ui.invalidate('ui.render');
-  const extra = ['--connect', k.title, ...(copy ? ['--copy'] : []), ...(crewId ? ['--crew-id', crewId] : [])];
-  const r = (await readPane($, extra, 18000)) || {};
-  connecting = null;
-  const name = clean(k.title, 80);
-  const note = (text, ok = true) => { connectNote = { title: k.title, text, ok }; };
-  if (r.connected) {
-    await refreshTeam($);
-    connectNote = { title: k.title, text: clean(r.message, 220) || name + ' is connected.', ok: true, done: true };
-  } else if (r.opened) note(clean(r.message, 220) || 'Opened ' + name + ' sign-in in your browser. Finish signing in there. This pane updates by itself.');
-  else if (r.copied) note('Link copied. ' + PASTE_HINT);
-  // No clipboard here (a remote machine, for example): show the link to copy by hand.
-  else if (copy && r.auth_url) note('Copy this link. ' + PASTE_HINT + ' ' + String(r.auth_url));
-  else note(clean(r.error || (copy ? 'Couldn’t copy the link. Run agentworks update in a terminal, then try again.' : 'Couldn’t open ' + name + ' sign-in.'), 220), false);
-  if (connectNote.ok && !connectNote.done) waitForSignIn($, k.title);
-  $.ui.invalidate('ui.render');
-  return r;
-}
-
-async function skipSetup($, k) {
-  if (skipping) return;
-  skipping = k.id;
-  skipError = '';
-  $.ui.invalidate('ui.render');
-  const r = await readPane($, ['--skip', k.id], 18000);
-  skipping = '';
-  if (r.skipped) await refreshTeam($);
-  else skipError = clean(r.error || 'Couldn’t skip it. Run agentworks update in a terminal, then try again.', 160);
-  $.ui.invalidate('ui.render');
 }
 
 async function openShare($, targets) {
@@ -220,7 +141,7 @@ async function unshareSkill($) {
   $.ui.invalidate('ui.render');
 }
 
-// Called at session.start, never awaited there: when Recommended has an item this Mac has not seen on this server
+// Called at session.start, never awaited there: when a skill or key is shared that this Mac has not seen on this server
 // (tracked by the CLI in native-pane-seen.json), open the side pane once with what was just read.
 export async function maybeAutoOpenOnNewOrg($) {
   if (open) return;
@@ -279,19 +200,20 @@ export function teamSections(d) {
     id: String(a.id || ''), mine: !!a.mine, name: clean(a.name, 60), person: clean(a.person, 40), online: a.online !== false,
     address: clean(a.address, 120), icon: clean(a.icon, 8), ai: true, byProject: !!a.project && a.project === a.name,
   }));
-  const watchers = (d.watchers || []).map(w => ({ id: String(w.id || ''), name: clean(w.name, 80), where: clean(w.where, 80), project: clean(w.project, 60), on: !!w.on }))
-    .filter(w => w.name);
+  // Teammates' chats this person may read: names and times only.
+  const work = d.team_chats && {
+    reason: clean(d.team_chats.reason, 40),
+    chats: (d.team_chats.chats || []).map(c => ({ id: clean(c.id, 160), name: agentName(c.name), person: clean(c.person, 40) || 'Teammate', project: clean(c.project, 60), at: c.at, working: !!c.working })),
+  };
   const kit = (d.kit || []).map(k => ({
-    id: String(k.id || ''), kind: clean(k.kind, 32), title: clean(k.title, 160), purpose: clean(k.purpose, 200),
-    account: clean(k.account, 80), provenance: clean(k.provenance, 24), state: clean(k.state, 16) || 'none', prompt: clean(k.prompt, 320),
-    scripts: !!k.scripts, edited: !!k.edited, commands: (k.commands || []).map(x => clean(x, 80)).filter(Boolean),
-    steps: (k.steps || []).length, done: Number(k.done) || 0, keys: (k.keys || []).slice(0, 12).map(x => clean(x, 80)),
+    id: String(k.id || ''), kind: clean(k.kind, 32), title: clean(k.title, 160), provenance: clean(k.provenance, 24),
+    state: clean(k.state, 16) || 'none', prompt: clean(k.prompt, 320), scripts: !!k.scripts, edited: !!k.edited,
+    commands: (k.commands || []).map(x => clean(x, 80)).filter(Boolean),
   }));
   const base = {
-    server: clean(d.server, 120), crewId: clean(d.crew_id, 120), aiTeammates, watchers,
+    server: clean(d.server, 120), aiTeammates, work,
+    asked: !!d.shared, read: !!d.team_reads, // this chat's own sharing
     skills: kit.filter(k => SKILL_KINDS.includes(k.kind)),
-    slack: kit.find(k => k.kind === 'connect_app' && k.title === 'Slack'),
-    steps: kit.filter(k => ![...SKILL_KINDS, 'connect_app', 'secret', 'brain'].includes(k.kind) && !appReady(k)),
     keys: kit.filter(k => k.kind === 'secret'),
     shareWith: (d.share_targets || []).map(t => ({ id: String(t.id || ''), name: clean(t.name, 80) })).filter(t => t.id && t.name),
   };
@@ -349,7 +271,7 @@ export function agentTree(agents) {
 // An AI teammate without its own emoji icon (or with a picture icon the pane can't draw).
 const AI_ICON = '🤖';
 const SHOWN = 5; // of one list; the rest fold into one line
-const WATCH_PROMPT = 'With an AgentWorks Watcher, watch the Slack channel #';
+const TEAM_QUESTIONS = ['What did my team work on today?', 'Has anyone on my team already worked on this?'];
 
 // Puts a starting line in the message box for the person to finish; nothing is sent for them.
 async function fillPrompt($, text) {
@@ -369,6 +291,12 @@ export function askLine(a, listed) {
   return 'Ask ' + (a.mine || !a.person ? '' : a.person + '’s ') + a.name + ((same || a.byProject) && a.address ? ' (' + a.address + ')' : '') + ': ';
 }
 
+// Pressing a teammate's chat starts a request to read it; two with the same name and person are told apart by their ID.
+export function readLine(c, listed) {
+  const same = listed.some(o => o.id !== c.id && o.person === c.person && o.name.toLowerCase() === c.name.toLowerCase());
+  return 'Read ' + c.person + '’s chat “' + c.name + '”' + (same ? ' (' + c.id + ')' : '') + ' and tell me ';
+}
+
 const SHARED_BY = { team: 'Team', org_team: 'Team', org: 'Organization' };
 
 // /agentworks is the one AgentWorks command (#9825, #9828), registered by this plugin: on its own (or /agentworks
@@ -376,7 +304,7 @@ const SHARED_BY = { team: 'Team', org_team: 'Team', org: 'Organization' };
 // this Mac (/agentworks chip alone switches it).
 export async function registerAgentworksCommand($) {
   try {
-    await $.command.register({ name: 'agentworks', description: 'Open the AgentWorks side pane: ask agents, use and share skills, use keys, watch Slack. /agentworks chip off|on hides or shows the AgentWorks chip.', argumentHint: '[chip off|on]' });
+    await $.command.register({ name: 'agentworks', description: 'Open the AgentWorks side pane: ask agents, see your team’s work, use and share skills and keys. /agentworks chip off|on hides or shows the AgentWorks chip.', argumentHint: '[chip off|on]' });
   } catch { /* a user skill named agentworks owns the name; the chip above the prompt still opens the pane */ }
 }
 
@@ -442,6 +370,8 @@ async function renderTeam($, e, next) {
     ...tag(small),
   ]);
 
+  const start = (key, label, text) => rows.push(Button({ key, label, plain: true, onPress: () => fillPrompt($, text) }));
+
   const sharing = share && (s.shareWith || []).length;
   const drawn = [sharing ? 'share' : '', s.orgView ? 'org' : 'team', unfolded.projects ? 'projects' : '', readAt].join('|');
   if (drawn !== screenKey) {
@@ -454,7 +384,10 @@ async function renderTeam($, e, next) {
     const everyone = [...(s.aiTeammates || []), ...(s.agents || [])];
     if (!everyone.length && !s.crew) return;
     rows.push(heading('Ask'));
-    if (!everyone.length) say('ask-none', 'No agents are shared here yet.');
+    if (!(s.aiTeammates || []).length && !(s.shared || []).length) {
+      say('ask-none', 'No agents are shared here yet.');
+      if (s.crew && !s.asked) start('let-ask', 'Let the team ask this chat', 'Share this chat with the team');
+    }
     const agent = (node, depth, prefix) => {
       const a = node.agent;
       const key = prefix + (a.id || a.name);
@@ -477,68 +410,45 @@ async function renderTeam($, e, next) {
     gap('ask');
   };
 
-  // Skills: what the Team and Organization share arrives by itself; one row for each slash command.
+  // Team's work: two ready questions, then the newest chats teammates let the team read. Claude reads them when asked.
+  const workRows = () => {
+    const work = s.work;
+    if (!work || work.reason === 'no_projects') return;
+    rows.push(heading('Team’s work'));
+    if (work.reason === 'none_shared') {
+      say('work-none', 'Your teammates’ chats are private. One shows here when its owner lets the team read it.');
+      if (s.crew && !s.read) start('let-read', 'Let the team read this chat', 'Let my team read this chat');
+      gap('work');
+      return;
+    }
+    TEAM_QUESTIONS.forEach((q, i) => rows.push(Button({ key: 'question-' + i, label: q, onPress: () => fillPrompt($, q) })));
+    if (work.reason === 'none_this_week') say('work-quiet', 'No chat you can read was active in the last 7 days.');
+    else if (work.reason !== 'ready') say('work-failed', 'Couldn’t load your team’s chats. Press Refresh to try again.');
+    list('work-more', work.chats, 'more from this week', c => {
+      start('work-' + c.id, c.name + ' ›', readLine(c, work.chats));
+      line('row-work-' + c.id, [
+        Text({ dimColor: true, wrap: 'truncate-end', children: [[c.person, c.project, c.working ? '' : ago(c.at)].filter(Boolean).join(' · ') + (c.working ? ' ·' : '')] }),
+        ...(c.working ? [Text({ color: 'success', children: ['working now'] })] : []),
+      ]);
+    }, 3);
+    gap('work');
+  };
+
+  // Skills and keys: what the Team and Organization share arrives by itself; one row for each slash command, then keys.
   const skillRows = () => {
-    const canShare = s.shareWith && s.shareWith.length;
-    if (!s.skills || (!s.skills.length && !canShare)) return;
-    line('h-skills', [heading('Skills'), ...(canShare ? [Button({ key: 'share', label: 'Share a skill', plain: true, onPress: () => openShare($, s.shareWith) })] : [])]);
-    if (!s.skills.length) say('skills-none', 'Nothing is shared with you yet.');
+    if (!s.skills) return;
+    const canShare = s.shareWith.length;
+    line('h-skills', [heading('Skills and keys'), ...(canShare ? [Button({ key: 'share', label: 'Share a skill', plain: true, onPress: () => openShare($, s.shareWith) })] : [])]);
+    if (!s.skills.length && !s.keys.length) say('skills-none', 'Nothing is shared with you yet.');
     const items = s.skills.flatMap(k => (k.commands.length ? k.commands.map(c => ({ k, c })) : [{ k, c: '' }]));
-    list('skills-more', items, 'more', ({ k, c }) => {
+    list('skills-more', items, 'more skills', ({ k, c }) => {
       const by = SHARED_BY[k.provenance] || '';
       if (c) name('skill-' + c, '/', c, [by, k.edited ? 'you edited it' : ''].filter(Boolean).join(' · '), '/' + c + ' ');
       else if (k.state === 'done') name('skill-' + k.id, '/', k.title, by, 'Use the ' + k.title + ' plugin to ');
-      else name('skill-' + k.id, '○', k.title, [by, k.scripts ? 'has scripts, review it first' : 'not on this Mac yet'].filter(Boolean).join(' · '), k.prompt || 'Install “' + k.title + '” from AgentWorks Recommended.');
+      else name('skill-' + k.id, '○', k.title, [by, k.scripts ? 'has scripts, review it first' : 'not on this Mac yet'].filter(Boolean).join(' · '), k.prompt || 'Install “' + k.title + '” from “Shared with this project” in AgentWorks.');
     });
-    gap('skills');
-  };
-
-  const keyRows = () => {
-    if (!s.keys || !s.keys.length) return;
-    rows.push(heading('Keys'));
     list('keys-more', s.keys, 'more keys', k => name('key-' + k.id, '🔑', k.title, SHARED_BY[k.provenance] || '', 'Use the AgentWorks key ' + k.title + ' to '));
-    gap('keys');
-  };
-
-  // Slack: sign in once, then watch a channel; the person's Slack Watchers fold into one line.
-  const slackRows = () => {
-    const k = s.slack;
-    const watchers = s.watchers || [];
-    if (!k && !watchers.length) return;
-    rows.push(heading('Slack'));
-    if (k && appReady(k)) name('slack', '●', 'Watch a channel', k.account, WATCH_PROMPT);
-    else if (k) {
-      say('slack-why', 'Connect it so a chat can watch a channel and wake on new posts.');
-      line('slack-do', [
-        Button({ key: 'slack-connect', label: connecting && !connecting.copy ? 'Opening…' : 'Connect', onPress: () => connectApp($, k, s.crewId) }),
-        Button({ key: 'slack-copy', label: connecting && connecting.copy ? 'Copying…' : 'Copy link', onPress: () => connectApp($, k, s.crewId, true) }),
-      ]);
-    }
-    if (k && connectNote && (connectNote.done || !appReady(k))) say('slack-note', connectNote.text, { dimColor: false, color: connectNote.ok ? 'success' : 'warning' });
-    if (watchers.length) rows.push(fold('watchers', count(watchers.length, 'Slack Watcher', 'Slack Watchers')));
-    if (unfolded.watchers) watchers.forEach(w => line('watch-' + w.id, [
-      Text({ color: w.on ? 'success' : undefined, dimColor: !w.on, children: [w.on ? '  ●' : '  ○'] }),
-      Text({ wrap: 'truncate-end', children: [w.name] }),
-      ...tag([w.where !== w.name ? w.where : '', w.project, w.on ? '' : 'paused'].filter(Boolean).join(' · ')),
-    ]));
-    gap('slack');
-  };
-
-  // What the Team recommends setting up; each goes away when it is done or skipped.
-  const stepRows = () => {
-    if (!s.steps || !s.steps.length) return;
-    rows.push(heading('Recommended by your Team'));
-    list('steps-more', s.steps, 'more', k => {
-      const why = k.keys.length ? ' needs a key: ' + k.keys.join(', ') + '. Add it in AgentWorks › People › Recommended.'
-        : k.done && k.steps ? ' (' + k.done + ' of ' + k.steps + ' steps done)' : '';
-      rows.push(Text({ key: 'step-' + k.id, wrap: 'wrap', children: [k.title + why] }));
-      line('do-' + k.id, [
-        Button({ key: 'set-' + k.id, label: k.done ? 'Continue' : 'Set up', onPress: () => fillPrompt($, k.prompt || 'Set up “' + k.title + '” from Recommended.') }),
-        ...(k.kind === 'step' ? [Button({ key: 'skip-' + k.id, label: skipping === k.id ? 'Skipping…' : 'Skip', plain: true, onPress: () => skipSetup($, k) })] : []),
-      ]);
-    }, 3);
-    if (skipError) say('skip-error', skipError, { dimColor: false, color: 'warning' });
-    gap('steps');
+    gap('skills');
   };
 
   // Projects this chat can join (owner, 22 Dec: twenty Join buttons filled the pane). The project this folder belongs
@@ -623,15 +533,13 @@ async function renderTeam($, e, next) {
       say('n2', s.notice[1]);
     }
     gap('top');
-    askRows();
     if (s.orgView) {
       projectRows();
       gap('projects');
     }
+    askRows();
+    workRows();
     skillRows();
-    keyRows();
-    slackRows();
-    stepRows();
     line('foot', [
       ...(data && data.attached && !data.failed ? [Button({ key: 'chip', label: chipSaving ? 'Saving…' : data.chip_hidden ? 'Show chip above chat box' : 'Hide chip', plain: true, onPress: () => setChip($, !!data.chip_hidden) })] : []),
       ...tag([stale ? 'Couldn’t refresh' : '', readAt ? 'Updated ' + ago(new Date(readAt).toISOString()) : ''].filter(Boolean).join(' · ')),

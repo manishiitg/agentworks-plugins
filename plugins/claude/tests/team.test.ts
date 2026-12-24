@@ -1,20 +1,19 @@
 import { expect, test } from 'claude-code/testing';
 import { chipLabel } from '../hooks/status.js';
-import { askLine, connectApp } from '../hooks/team.js';
+import { askLine, readLine } from '../hooks/team.js';
 
 const at = new Date(Date.now() - 12 * 60000).toISOString();
 const PANE = JSON.stringify({
   attached: true, crew_name: 'Example Crew', team_on: true, in_team: true, crew_id: 'proj-1',
   share_targets: [{ id: 'proj-1', name: 'Example Crew (this project)' }, { id: 'company', name: 'Whole organization' }],
   kit: [
-    { id: 'org_app:Slack', kind: 'connect_app', title: 'Slack', state: 'available', provenance: 'org' },
     { id: 'secret:API_KEY', kind: 'secret', key_mode: 'open', title: 'API_KEY', state: 'available', provenance: 'team' },
     { id: 'skill:release', kind: 'skill', slug: 'release', title: 'Release notes', state: 'done', provenance: 'team', commands: ['aw-release-notes'] },
     { id: 'plugin:lint', kind: 'plugin', title: 'Lint kit', state: 'done', provenance: 'org', commands: ['lint-js', 'lint-css'] },
     { id: 'plugin:ops', kind: 'plugin', title: 'Ops hooks', state: 'none', provenance: 'org', scripts: true, prompt: 'Review and install the plugin “Ops hooks”.' },
-    { id: 'brain:acme/handbook', kind: 'brain', title: 'acme/handbook', state: 'available' },
-    { id: 'step-done', kind: 'step', title: 'Apply the Team theme', state: 'done', steps: ['Read the theme'], done: 1 },
-    { id: 'step-1', kind: 'step', title: 'Run the app locally', state: 'none', prompt: 'Set up “Run the app locally” from Recommended.' },
+    // An older server still lists these; the pane doesn't show them.
+    { id: 'org_app:Slack', kind: 'connect_app', title: 'Slack', state: 'none', provenance: 'org' },
+    { id: 'step-1', kind: 'step', title: 'Run the app locally', state: 'none', prompt: 'Set up “Run the app locally” from “Shared with this project”.' },
   ],
   people: [{ name: 'Owner', online: true }, { name: 'Bob', online: true }],
   agents: [
@@ -25,15 +24,20 @@ const PANE = JSON.stringify({
     { id: 'b-1', name: 'builder', person: 'Bob', kind: 'agent', online: true, cli: 'claude' },
     { id: 'b-2', name: 'tester', person: 'Bob', kind: 'agent', online: false, cli: 'Codex', parent: 'builder', worker: true },
   ],
-  watchers: [{ id: 'w-1', name: 'Bug reports', where: '#bugs', project: 'Example Crew', on: true }],
+  team_chats: { reason: 'ready', chats: [
+    { id: 'proj-1:c1', name: 'Slow nightly import', person: 'Bob', project: 'Imports', at, working: true },
+    { id: 'proj-1:c2', name: 'Checkout page', person: 'Alice', project: 'Web shop', at },
+    { id: 'proj-1:c3', name: 'Price list', person: 'Alice', project: 'Sales', at },
+    { id: 'proj-1:c4', name: 'Refund emails', person: 'Alice', project: 'Web shop', at },
+  ] },
   ai_teammates: [
     { id: 'ai:p-priv:deploy', name: 'Deploy Helper', person: 'Alice', project: 'Release Space', access: 'collaborate', online: true, address: 'agent:alice/chat-1234', icon: '🚀' },
   ],
 });
 
-// #9972, #10169 (owner, 22 Dec): one rule in the whole pane, pressing a name starts the message box and sends nothing.
-// Asking people comes first, then company skills and keys; Slack is the only app.
-test('side pane: Ask, Skills, Keys, Slack and what the Team recommends; a name fills the message box and sends nothing', async ($, on) => {
+// #9972, #10433 (owner, 23 Dec): one rule in the whole pane, pressing a name starts the message box and sends nothing.
+// It shows three things: who to ask, the team's work, and skills and keys.
+test('side pane: Ask, Team’s work, Skills and keys; a name fills the message box and sends nothing', async ($, on) => {
   const runs: string[] = [];
   const filled: string[] = [];
   const submitted: string[] = [];
@@ -41,7 +45,7 @@ test('side pane: Ask, Skills, Keys, Slack and what the Team recommends; a name f
     const argv = JSON.stringify(e);
     runs.push(argv);
     const reply = argv.includes('--shareable') ? { skills: [{ name: 'deploy-checks', status: 'new' }, { name: 'house-style', status: 'changed', by: 'Alice' }, { name: 'my-notes', status: 'shared', by: 'Owner', stop: true }] }
-      : argv.includes('--share') ? { shared: true, name: 'deploy-checks' } : argv.includes('--unshare') ? { unshared: true, name: 'my-notes' } : argv.includes('--skip') ? { skipped: true } : null;
+      : argv.includes('--share') ? { shared: true, name: 'deploy-checks' } : argv.includes('--unshare') ? { unshared: true, name: 'my-notes' } : null;
     return { value: { exitCode: 0, stdout: reply ? JSON.stringify(reply) : argv.includes('team-pane') ? PANE : '', stderr: '' } };
   });
   on('env.get', () => ({ value: '0' }));
@@ -61,16 +65,20 @@ test('side pane: Ask, Skills, Keys, Slack and what the Team recommends; a name f
     const sees = async (type: 'Text' | 'Button', ...texts: string[]) => { for (const text of texts) expect(await pane.find({ type, text })).toBeDefined(); };
     const gone = async (type: 'Text' | 'Button', ...texts: string[]) => { for (const text of texts) expect(await pane.find({ type, text })).toBeUndefined(); };
     const press = async (key: string) => { await pane.press({ key }); await new Promise(r => setTimeout(r, 20)); await pane.redraw(); };
-    await sees('Text', 'Ask', 'Skills', 'Keys', 'Slack', 'Recommended by your Team', 'Example Crew');
-    // Only what is left to do; a skill with scripts waits for a review.
-    await sees('Text', 'Run the app locally', 'Organization · has scripts, review it first');
-    await gone('Text', 'Apply the Team theme', 'acme/handbook');
-    await sees('Button', 'Set up', 'Skip', 'Ops hooks ›');
-    await gone('Button', 'Connect');
+    await sees('Text', 'Ask', 'Team’s work', 'Skills and keys', 'Example Crew');
+    // A skill with scripts waits for a review. Slack and Team setups are in AgentWorks.
+    await sees('Text', 'Organization · has scripts, review it first');
+    await sees('Button', 'Ops hooks ›');
+    await gone('Text', 'Slack', 'Run the app locally', 'Join a project');
+    await gone('Button', 'Connect', 'Set up', 'Skip');
+    // The newest three chats, with who and where; the rest fold.
+    await sees('Button', 'What did my team work on today?', 'Has anyone on my team already worked on this?', 'Slow nightly import ›', 'Checkout page ›', 'Price list ›', '▸ 1 more from this week');
+    await sees('Text', 'Bob · Imports ·', 'working now', 'Alice · Web shop · 12 min ago');
+    await gone('Button', 'Refund emails ›');
     // One row for each slash command, by the name it really has here.
     await sees('Button', 'aw-release-notes ›', 'lint-js ›', 'lint-css ›', 'Share a skill');
     await gone('Button', 'Lint kit ›', 'Install');
-    await sees('Button', 'Watch a channel ›', 'API_KEY ›', 'Deploy Helper ›', 'reviewer ›', 'builder ›', '▸ Your agents (2)', '▸ 1 Slack Watcher');
+    await sees('Button', 'API_KEY ›', 'Deploy Helper ›', 'reviewer ›', 'builder ›', '▸ Your agents (2)');
     await gone('Button', 'tester ›', 'my-helper ›');
     await press('kids-ask-b-1');
     await sees('Button', 'tester ›');
@@ -78,15 +86,13 @@ test('side pane: Ask, Skills, Keys, Slack and what the Team recommends; a name f
     const before = runs.length;
     for (const [key, text] of [
       ['ask-b-1', 'Ask Bob’s builder: '], ['ai-ai:p-priv:deploy', 'Ask Alice’s Deploy Helper: '], ['skill-aw-release-notes', '/aw-release-notes '],
-      ['key-secret:API_KEY', 'Use the AgentWorks key API_KEY to '], ['slack', 'With an AgentWorks Watcher, watch the Slack channel #'],
-      ['set-step-1', 'Set up “Run the app locally” from Recommended.'], ['skill-plugin:ops', 'Review and install the plugin “Ops hooks”.'],
+      ['key-secret:API_KEY', 'Use the AgentWorks key API_KEY to '], ['question-0', 'What did my team work on today?'],
+      ['work-proj-1:c1', 'Read Bob’s chat “Slow nightly import” and tell me '], ['skill-plugin:ops', 'Review and install the plugin “Ops hooks”.'],
     ]) {
       await press(key);
       expect(filled.at(-1)).toBe(text);
     }
     expect(runs.length).toBe(before);
-    await press('skip-step-1');
-    expect(runs.some(r => r.includes('"--skip","step-1"'))).toBe(true);
     // Share a skill: nothing is shared until a skill is picked and Share is pressed.
     const sharedBefore = runs.filter(r => r.includes('"--share"')).length;
     await press('share');
@@ -108,13 +114,13 @@ test('side pane: Ask, Skills, Keys, Slack and what the Team recommends; a name f
     expect(runs.some(r => r.includes('"--unshare","my-notes"'))).toBe(true);
     await sees('Text', 'Stopped sharing /my-notes');
     await press('done');
-    await sees('Text', 'Keys');
+    await sees('Text', 'Skills and keys');
     await pane.unmount();
   }
   expect(submitted).toEqual([]);
 });
 
-test('side pane before joining a project: sign-in links, AI Teammates, keys and Join', async ($, on) => {
+test('side pane before joining a project: Join, AI Teammates, Team’s work and keys', async ($, on) => {
   const UNJOINED = JSON.stringify({
     attached: true,
     server: 'agents.example.com',
@@ -128,33 +134,17 @@ test('side pane before joining a project: sign-in links, AI Teammates, keys and 
       { id: 'proj-3', name: 'docs', mine: true },
     ],
     kit: [
-      { id: 'org_app:Slack', kind: 'connect_app', title: 'Slack', state: 'none', action: 'set_up' },
       { id: 'secret:STRIPE_KEY', kind: 'secret', key_mode: 'masked', title: 'STRIPE_KEY', state: 'available', action: 'use_here' },
-      { id: 'brain:acme/handbook', kind: 'brain', title: 'acme/handbook', state: 'available', local_copy: true, action: 'use_here' },
     ],
+    team_chats: { reason: 'none_shared', chats: [] },
   });
-  const SIGNED_IN = UNJOINED.replace('"title":"Slack","state":"none"', '"title":"Slack","account":"Example (@owner)","state":"available"');
-  let signedIn = false;
-  const checks: (() => void)[] = [];
-  const look = async () => {
-    checks.shift()!();
-    await new Promise(done => setTimeout(done, 30));
-    await pane.redraw();
-  };
-  // A timer goes off when its answer arrives, so the pane's 6-second look is held until the test lets it go.
-  on('clock.after', ($, e: any) => (e.ms === 6000 ? new Promise(done => checks.push(() => done({ value: undefined }))) : { value: undefined }));
   const joins: string[] = [];
-  const connects: string[] = [];
   on('process.run', ($, e) => {
-    if (JSON.stringify(e).includes('--connect')) {
-      connects.push(JSON.stringify(e));
-      return { value: { exitCode: 0, stdout: JSON.stringify({ opened: false, copied: true, name: 'Slack' }) + '\n', stderr: '' } };
-    }
     if (JSON.stringify(e).includes('--join')) {
       joins.push(JSON.stringify(e));
       return { value: { exitCode: 0, stdout: JSON.stringify({ joined: true }) + '\n', stderr: '' } };
     }
-    return { value: { exitCode: 0, stdout: e.argv?.includes('team-pane') || JSON.stringify(e).includes('team-pane') ? (signedIn ? SIGNED_IN : UNJOINED) + '\n' : '', stderr: '' } };
+    return { value: { exitCode: 0, stdout: e.argv?.includes('team-pane') || JSON.stringify(e).includes('team-pane') ? UNJOINED + '\n' : '', stderr: '' } };
   });
   on('env.get', () => ({ value: '0' }));
   on('session.id', () => ({ value: 'session-unjoined' }));
@@ -170,28 +160,11 @@ test('side pane before joining a project: sign-in links, AI Teammates, keys and 
   expect(await pane.find({ type: 'Text', text: 'Connected to agents.example.com' })).toBeDefined();
   expect(await pane.find({ type: 'Button', text: 'Deploy Helper ›' })).toBeDefined();
   expect(await pane.find({ type: 'Button', text: 'STRIPE_KEY ›' })).toBeDefined();
-  // Slack is a sign-in to do first; watching a channel is offered only after it.
-  expect(await pane.find({ type: 'Text', text: 'Slack' })).toBeDefined();
-  expect(await pane.find({ type: 'Button', text: 'Watch a channel ›' })).toBeUndefined();
+  // Nothing is readable yet: say why instead of offering questions with no answer.
+  expect(await pane.find({ type: 'Text', text: 'Your teammates’ chats are private. One shows here when its owner lets the team read it.' })).toBeDefined();
+  expect(await pane.find({ type: 'Button', text: 'What did my team work on today?' })).toBeUndefined();
   // Nobody to share with (no Team yet): no Share a skill.
   expect(await pane.find({ type: 'Button', text: 'Share a skill' })).toBeUndefined();
-  // Copy link never opens the default browser (it is often the wrong one).
-  await pane.press({ key: 'slack-copy' });
-  await pane.redraw();
-  expect(connects.length).toBe(1);
-  expect(connects[0]).toContain('--copy');
-  expect(await pane.find({ type: 'Text', text: 'Link copied. Paste it within 5 minutes into a browser where you’re signed in to AgentWorks and finish signing in. This pane updates by itself.' })).toBeDefined();
-  // #10077: nobody presses Refresh. The pane looks again until the sign-in is there, then names the account.
-  expect(checks.length).toBe(1);
-  await look();
-  expect(await pane.find({ type: 'Button', text: 'Watch a channel ›' })).toBeUndefined();
-  expect(checks.length).toBe(1);
-  signedIn = true;
-  await look();
-  expect(await pane.find({ type: 'Button', text: 'Watch a channel ›' })).toBeDefined();
-  expect(await pane.find({ type: 'Text', text: 'Example (@owner)' })).toBeDefined();
-  expect(await pane.find({ type: 'Text', text: 'Slack is connected.' })).toBeDefined();
-  expect(checks.length).toBe(0);
   // Project names are plain text; only a separate Join button joins (a name used to be the join button).
   // This folder's project shows; the rest fold into one line, the person's own first (twenty Join buttons filled the pane).
   expect(await pane.find({ type: 'Text', text: 'ai-work' })).toBeDefined();
@@ -222,6 +195,12 @@ test('askLine says whose agent it is and adds the address only when a name is am
   expect(askLine(bobs, [bobs, bobs2])).toBe('Ask Bob’s builder (agent:bob/1): ');
   // Shown by its project's name (#10169), which nobody can look it up by.
   expect(askLine({ ...bobs, name: 'Website', byProject: true }, [bobs])).toBe('Ask Bob’s Website (agent:bob/1): ');
+});
+
+test('readLine names the chat and adds its ID only when two share a name', () => {
+  const a = { id: 'p:1', name: 'Builder', person: 'Bob' };
+  expect(readLine(a, [a, { id: 'p:2', name: 'Builder', person: 'Alice' }])).toBe('Read Bob’s chat “Builder” and tell me ');
+  expect(readLine(a, [a, { id: 'p:3', name: 'builder', person: 'Bob' }])).toBe('Read Bob’s chat “Builder” (p:1) and tell me ');
 });
 
 // A slow server or a deploy restart replaced the whole pane with "Couldn’t reach the AgentWorks app", and an open pane
@@ -265,19 +244,35 @@ test('chipLabel keeps the project and what needs you, drops sharing and online c
   expect(chipLabel('AgentWorks · Project Design workspace · Not shared · 1 new')).toBe('AgentWorks · Design workspace · 1 new');
 });
 
-test('connectApp invokes agentworks plugin team-pane claude --connect for browser OAuth', async () => {
-  const calls: string[][] = [];
-  // connectApp only runs the CLI and redraws: a plain stand-in for $ keeps this to its own logic.
-  const app$: any = {
-    process: { run: async (argv: string[]) => {
-      calls.push(argv);
-      return { exitCode: 0, stdout: JSON.stringify({ opened: true, connected: false, name: 'Slack', auth_url: 'https://slack.example.com/oauth' }) + '\n', stderr: '' };
-    } },
-    ui: { invalidate() {} },
-  };
-  const res: any = await connectApp(app$, { title: 'Slack', kind: 'connect_app', state: 'none' }, 'proj-1');
-  expect(res.opened).toBe(true);
-  expect(calls[0]).toEqual(['agentworks', 'plugin', 'team-pane', 'claude', '--connect', 'Slack', '--crew-id', 'proj-1']);
+// The team's chats can fail or be slow on their own: the rest of the pane still shows. In a project, each empty list offers
+// its one next step, and only while this chat hasn't already taken it.
+test('Team’s work: a failed list keeps the rest; empty lists offer sharing this chat', async ($, on) => {
+  const base = { ...JSON.parse(PANE), agents: [], ai_teammates: [] };
+  let reply: any = { ...base, team_chats: { reason: 'too_slow', chats: [] } };
+  on('process.run', ($, e) => ({ value: { exitCode: 0, stdout: JSON.stringify(e).includes('team-pane') ? JSON.stringify(reply) : '', stderr: '' } }));
+  on('env.get', () => ({ value: '1' }));
+  on('session.id', () => ({ value: 'session-work' }));
+  on('command.register', () => ({ value: undefined }));
+  on('ui.open', () => ({ value: { isPlaced: true } }));
+  on('ui.invalidate', () => ({ value: undefined }));
+  on('session.start', ($, e) => e);
+  on('command.run', () => ({}));
+  await $.session.start({ cwd: '/tmp' });
+  await $.command.run({ command: 'agentworks', args: '' });
+  const pane = await $.ui.mount({ plugin: 'agentworks', component: 'Pane', requestId: 'agentworks-team', surface: 'desktop',
+    props: { title: 'AgentWorks People', isFocused: false, bodyColumns: 48, placement: 'dock' }, viewport: { columns: 140, rows: 40 } });
+  const has = async (type: 'Text' | 'Button', text: string) => (await pane.find({ type, text })) !== undefined;
+  const show = async (next: any) => { reply = next; await pane.press({ key: 'refresh' }); await new Promise(r => setTimeout(r, 20)); await pane.redraw(); };
+  expect(await has('Text', 'Couldn’t load your team’s chats. Press Refresh to try again.')).toBe(true);
+  expect(await has('Button', 'API_KEY ›')).toBe(true);
+  expect(await has('Text', 'No agents are shared here yet.')).toBe(true);
+  await show({ ...base, team_chats: { reason: 'none_shared', chats: [] } });
+  expect(await has('Button', 'Let the team ask this chat')).toBe(true);
+  expect(await has('Button', 'Let the team read this chat')).toBe(true);
+  await show({ ...base, shared: true, team_reads: true, team_chats: { reason: 'none_shared', chats: [] } });
+  expect(await has('Button', 'Let the team ask this chat')).toBe(false);
+  expect(await has('Button', 'Let the team read this chat')).toBe(false);
+  await pane.unmount();
 });
 
 // #9825: Hide chip / Show chip in the side pane saves one choice for every chat (agentworks plugin chip off|on) and
