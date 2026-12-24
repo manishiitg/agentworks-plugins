@@ -1,14 +1,14 @@
 {
   "name": "agentworks-codex",
-  "version": "1.0.29",
+  "version": "1.0.30",
   "description": "AgentWorks live messaging and person-controlled session attachment for Codex",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "hooks": "./hooks/hooks.json",
   "interface": {
     "displayName": "AgentWorks",
-    "shortDescription": "Live messages between your attached coding-agent chats",
-    "longDescription": "Attach this Codex chat to AgentWorks, receive live peer messages and reply with restricted messaging tools. Includes person commands and delivery hooks.",
+    "shortDescription": "Your team's agents, notes, keys and skills in Codex",
+    "longDescription": "Codex knows what your team shared with you and uses it: ask their agents, look in their Brains, use a key by its name, get shared skills, and run an agent online while your computer is off.",
     "developerName": "AgentWorks",
     "category": "Productivity",
     "brandColor": "#38BDF8",

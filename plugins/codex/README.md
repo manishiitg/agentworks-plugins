@@ -1,5 +1,10 @@
 # AgentWorks for Codex
 
+A connected Codex chat gets the same as a Claude Code chat, except the side pane: it knows what is shared with you
+(Brains, agents, keys, apps and skills) from its start and hears about changes with your next message, and shared skills
+are saved in `~/.agents/skills`, never over a skill of your own. Say it in plain words: "What can I use here?", "share a
+key with my team", "run this online every morning at 9".
+
 ## Codex app
 
 A separate Codex CLI or Node.js is not required. Install the AgentWorks CLI,

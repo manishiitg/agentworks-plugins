@@ -11,7 +11,7 @@ Explain AgentWorks to a person who has never used it. Explaining changes nothing
 
 1. **Answer what they asked, first.** For "how does X work?", give X's entry below in two to four sentences, then one example they could type now. For "what is this?" or "what can I do?", give the one-line idea and at most five things that fit them.
 2. **Fit it to them.** If this chat is connected to AgentWorks, look before you suggest: their projects (`workspace action=list`), who they can ask (`messages action=list_agents`, or `agentworks action=peers` in a coding chat), and what their Team recommends. Name real ones. If it isn't connected, or a lookup fails, explain without it and offer to connect.
-3. **"What can I use here?"** Name the real things they have here, their own and shared with them, in this order, and leave out what they have none of: Brains, agents and AI Teammates they can ask, keys, skills and plugins, apps. One line each: the name and what it is for. In Claude Code the note this chat got at its start has the list. Name the agents that have a clear name and only count the rest. Never show a key's value.
+3. **"What can I use here?"** Name the real things they have here, their own and shared with them, in this order, and leave out what they have none of: Brains, agents and AI Teammates they can ask, keys, skills and plugins, apps. One line each: the name and what it is for. In Claude Code and Codex the note this chat got at its start has the list. Name the agents that have a clear name and only count the rest. Never show a key's value.
 4. **End with one thing to try**, small enough to finish in a minute, such as asking one named teammate's agent a question.
 
 Use the names below, since they are what the screens say. If a question goes past this guide, look for the feature with `help action=topics` or `search_tools`, and say so when you can't confirm something.
@@ -32,8 +32,8 @@ A project lives in one of two places, and most surprises come from this:
 | **Website** | Online projects, sharing, company settings | Nothing to install. Sign in at your company's AgentWorks address. |
 | **Mac app** (also Windows and Linux) | Projects in folders on your computer | Runs Claude Code, Codex, Cursor, Antigravity and Pi with your own accounts. Sign in to your company's server to get its teams, skills and keys. |
 | **Phone** | Answering, approving, dictating | Open the website on your phone and add it to your home screen for alerts. To reach your computer's projects, turn on **Remote Control** in the app's left menu and scan the code; that computer must be on. |
-| **Claude Code**, in a terminal or Claude Desktop's Code tab | Staying in Claude while working with your team | Needs the AgentWorks plugin. `/agentworks` opens a side pane: who you can ask, your team's work, and shared skills and keys. Pressing a name starts your message; you press Enter. Claude also knows what is shared with you, uses it when it fits, and tells you once when something new arrives. |
-| **Codex**, app or command line | The same from Codex | Needs the AgentWorks plugin. Allow its hooks once in Codex's settings. |
+| **Claude Code**, in a terminal or Claude Desktop's Code tab | Staying in Claude while working with your team | Needs the AgentWorks plugin. `/agentworks` opens a side pane: who you can ask, your team's work, and shared skills and keys. Pressing a name starts your message; you press Enter. Claude also knows what is shared with you, uses it when it fits, and tells you once when something new arrives. Shared skills arrive by themselves. |
+| **Codex**, app or command line | The same from Codex, all in the chat | Needs the AgentWorks plugin. Allow its hooks once in Codex's settings. Codex has no side pane: ask in the chat instead. |
 | **Claude chat, Cowork, Claude on the web or phone, ChatGPT, Grok** | Asking about your projects from a chat app | **Organization › Vault** has the steps for each app. New messages don't pop up there; ask "what's waiting for me?". |
 | **Cursor, Pi and other AI apps** | Using AgentWorks from the tool you have | Any app that supports MCP can connect with your server's address. |
 | **Slack, WhatsApp, email** | People who never open AgentWorks | They message an agent there and it answers there. |
@@ -53,7 +53,7 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 ## What a company or Team shares
 
 - **Skills and plugins.** Written know-how an agent follows, such as "how we release". Shared ones arrive by themselves and run as `/name`; one that contains scripts waits for your review. To share yours: "share my release-check skill with the team".
-- **Keys.** Passwords and API keys kept in **Vault**. Agents use a key by its name and never show its value. In Claude Code, say "share a key with my team" or "save a key": a page opens for the value, so it never enters the chat. In an AgentWorks project's chat, paste it and it is stored in Vault.
+- **Keys.** Passwords and API keys kept in **Vault**. Agents use a key by its name and never show its value. In Claude Code or Codex, say "share a key with my team" or "save a key": a page opens for the value, so it never enters the chat. In an AgentWorks project's chat, paste it and it is stored in Vault.
 - **Apps.** Google, GitHub, Slack and others, connected once in AgentWorks and then used by your agents.
 - **Brain.** A set of notes your team keeps together: decisions, how-tos, answers people ask for again and again. Your agent looks there before it guesses and tells you which note it used. When you settle something worth keeping, it can offer to save it, and shows you the exact words first. Try "What does our Brain say about releases?"
 - **Shared with this project.** Skills, plugins, apps and setup steps that people in your organization and your Team shared, with who shared each one and why. Nothing is added until you choose it; your agent does the steps for you.
@@ -65,7 +65,7 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 - **The AgentWorks bot in Slack** is different: people tag it, and the agent connected to that channel answers them.
 - **Workflow:** a saved job with fixed steps, for work that should run the same way each time. A schedule, a webhook or a person starts it, and every run keeps its result and cost.
 - **Goal:** a result you want, such as "every customer message answered within 2 hours". One agent owns it, plans the tasks, checks progress every day and asks you only when it is stuck. When you set up a Watcher or an agent, it may suggest one; saying no is fine. **Keep going** keeps one chat working until one job is done.
-- **Run online:** makes an online copy of an agent from your computer, with its setup, so work continues when the computer is off. Schedules and Watchers move with it. In Claude Code, say "run this online every morning at 9": it starts an agent only you can use, and you ask it things or change its job from the same chat.
+- **Run online:** makes an online copy of an agent from your computer, with its setup, so work continues when the computer is off. Schedules and Watchers move with it. In Claude Code or Codex, say "run this online every morning at 9": it starts an agent only you can use, and you ask it things or change its job from the same chat.
 
 ## What agents make
 
