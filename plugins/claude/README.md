@@ -11,11 +11,20 @@ Everything works by asking your agent in plain words:
 - "What are people asking me?"
 - "What did my team work on today?", "Has anyone on my team already worked on this?"
 - "Share my release-check skill with the team"
+- "What can I use here?", "What is a Brain?"
 
 One connection does it all. Once this chat is connected (you signed in with
 `agentworks login`), the plugin's connection also carries your AgentWorks tools:
 projects, pages, schedules, Vault, skills, messages and more. They have the same
 access checks as the app. There is nothing else to add and no second sign-in.
+
+## What Claude knows about your team
+
+Claude gets a short note about what is shared with you: Brains, agents and AI
+Teammates you can ask, keys by name, and apps. New and reopened chats get it at
+the start. A chat that was already open gets it with your next message. After
+that, a chat hears only what was added or removed. Claude mentions something new
+to you once, not in every chat. The note never contains a key's value.
 
 ## Compact messages
 
