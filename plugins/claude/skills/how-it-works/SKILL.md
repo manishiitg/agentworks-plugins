@@ -53,7 +53,7 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 ## What a company or Team shares
 
 - **Skills and plugins.** Written know-how an agent follows, such as "how we release". Shared ones arrive by themselves and run as `/name`; one that contains scripts waits for your review. To share yours: "share my release-check skill with the team".
-- **Keys.** Passwords and API keys kept in **Vault**. Agents use a key by its name and never show its value. Paste a new one in a project's chat and it is stored there.
+- **Keys.** Passwords and API keys kept in **Vault**. Agents use a key by its name and never show its value. In Claude Code, say "share a key with my team" or "save a key": a page opens for the value, so it never enters the chat. In an AgentWorks project's chat, paste it and it is stored in Vault.
 - **Apps.** Google, GitHub, Slack and others, connected once in AgentWorks and then used by your agents.
 - **Brain.** A set of notes your team keeps together: decisions, how-tos, answers people ask for again and again. Your agent looks there before it guesses and tells you which note it used. When you settle something worth keeping, it can offer to save it, and shows you the exact words first. Try "What does our Brain say about releases?"
 - **Shared with this project.** Skills, plugins, apps and setup steps that people in your organization and your Team shared, with who shared each one and why. Nothing is added until you choose it; your agent does the steps for you.
