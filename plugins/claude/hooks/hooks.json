@@ -1,5 +1,5 @@
 {
-  "modules": ["./messages.js"],
+  "modules": ["./main.js"],
   "hooks": {
     "UserPromptExpansion": [
       {
