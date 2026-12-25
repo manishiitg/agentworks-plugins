@@ -47,7 +47,7 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 - **Sharing an agent.** An agent you make in the app starts private. A Claude Code or Codex chat that joins a project can be asked by the people there, but only you can read it. To change either, open **Share**: **Can ask** lets people ask in their own thread without seeing your chat; **Can collaborate** lets them read and type in your chat. In a chat: "share this chat with the team" or "keep this chat private".
 - **Joining a project.** It puts your chat beside the team's agents, so you can ask each other. **People** in the project shows who is there.
 - **Fork.** Makes your own copy of a teammate's agent, to carry its work on. The original stays as it was.
-- **Needs you.** One line at the top of the left menu and of Threads on your phone, with every question that waits for you. Open it and pick a question to answer it in its chat, or put it off to Later. The agent stays in its place in the list, which says how many questions are open.
+- **Needs you.** One line at the top of the left menu with every question that waits for you. Open it and pick a question to answer it in its chat, or put it off to Later. On your phone it is a card at the top of Threads: answer it right there, and the next question shows. The agent stays in its place in the list, which says how many questions are open.
 - **What is my team working on?** Ask your own agent, or press a question or a chat under **Team's work** in Claude Code's side pane. It reads the chats your teammates let the team read and tells you. A private chat never shows there.
 
 ## What a company or Team shares
@@ -61,7 +61,7 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 ## Work that runs by itself
 
 - **Schedule:** starts at a time. "Every weekday at 9, summarise new issues."
-- **Watcher:** starts when something happens. "Watch #support in Slack and draft a reply to each question." It uses your own Slack sign-in, checks without spending AI on quiet times, and follows the reply rule you choose. Other sources, such as Gmail or a GitHub pull request, are set up inside AgentWorks.
+- **Watcher:** starts when something happens. "Watch #support in Slack and draft a reply to each question." In Claude Code or Codex, say "Watch #support and tell me here": the news comes into that chat, and waits up to 24 hours while the chat is closed. It uses your own Slack sign-in, checks without spending AI on quiet times, and follows the reply rule you choose. Other sources, such as Gmail or a GitHub pull request, are set up inside AgentWorks.
 - **The AgentWorks bot in Slack** is different: people tag it, and the agent connected to that channel answers them.
 - **Workflow:** a saved job with fixed steps, for work that should run the same way each time. A schedule, a webhook or a person starts it, and every run keeps its result and cost.
 - **Goal:** a result you want, such as "every customer message answered within 2 hours". One agent owns it, plans the tasks, checks progress every day and asks you only when it is stuck. When you set up a Watcher or an agent, it may suggest one; saying no is fine. **Keep going** keeps one chat working until one job is done.
@@ -69,7 +69,7 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 
 ## What agents make
 
-**Artifacts** are pages an agent builds: reports, dashboards and small apps. "Make a report from these files." Each page has its own Share: named people, everyone at the company, or a public link. Sharing a page shares only that page, never the project.
+**Artifacts** are pages an agent builds: reports, dashboards and small apps. "Make a report from these files." In Claude Code or Codex, say "Make a page from this and share it with the team" and you get its link in the chat. Each page has its own Share: named people, everyone at the company, or a public link. Sharing a page shares only that page, never the project.
 
 ## Quick answers
 
