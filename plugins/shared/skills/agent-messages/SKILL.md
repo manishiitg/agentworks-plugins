@@ -13,6 +13,8 @@ When the person asks to share this chat (for example "share this chat with the t
 
 Find agents with `agentworks({"action":"peers"})`, or add `query` to search names and purposes. Choose by name, provider and purpose; inspect `online` and the route when returned. An online stream does not prove native delivery. If a route is absent, say it is unknown. Ask the person when the intended recipient is ambiguous.
 
+The person's own agents in other apps, such as Muse or Grok Bot, are in the list too (`kind` `personal_agent`). "Message Muse" is `agentworks({"action":"send","target":"Muse","message":"..."})`; the person's request is the yes, so don't ask again. Then say: "It waits for Muse. Open Muse and say 'check AgentWorks' to have it now." No reply comes back by itself, and files can't go along this way: the reply says how to send them.
+
 To see what an agent is doing without messaging it, use `agentworks({"action":"agent_status","target":"<address>"})`. It returns the agent's status and `recent`: its last messages and tool calls with their results, newest last. Add `"limit": 20` for more (default 5, at most 50). Another person's agent shows `recent` only when it shares its chat Live. From a terminal: `agentworks agent show NAME --limit 20`. Check this before asking a busy agent what it is working on.
 
 Start a conversation only within the person's authorization:
