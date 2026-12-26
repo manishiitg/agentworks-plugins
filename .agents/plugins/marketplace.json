@@ -15,9 +15,6 @@
     },
     {
       "name": "agentworks-codex-tools",
-      "interface": {
-        "displayName": "AgentWorks (tools only)"
-      },
       "source": {
         "source": "local",
         "path": "./plugins/codex-tools"

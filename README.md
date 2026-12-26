@@ -9,8 +9,7 @@ the main repository on every change; send fixes there, not here.
 claude plugin marketplace add manishiitg/agentworks-plugins
 claude plugin install agentworks@agentworks
 
-codex plugin marketplace add manishiitg/agentworks-plugins
-codex plugin add agentworks-codex@agentworks
+agentworks setup codex   # the plugin and its hooks; the Mac app does this by itself
 
 muse plugins marketplace add agentworks https://github.com/manishiitg/agentworks-plugins.git
 muse plugins install agentworks-muse@agentworks

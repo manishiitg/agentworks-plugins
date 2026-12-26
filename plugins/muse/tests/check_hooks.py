@@ -23,7 +23,7 @@ def main():
     entries = {entry["name"]: entry for entry in catalog["plugins"]}
     assert len(entries) == len(catalog["plugins"]), "Duplicate marketplace plugin IDs"
     assert entries["agentworks-muse"]["source"] == {"source": "local", "path": "./plugins/muse"}
-    assert entries["agentworks-codex"]["source"] == {"source": "local", "path": "./plugins/codex"}
+    assert entries["agentworks-codex-tools"]["source"] == {"source": "local", "path": "./plugins/codex-tools"}
     with tempfile.TemporaryDirectory(prefix="agentworks-muse-hooks-") as directory:
         scratch = Path(directory)
         cli = scratch / "agentworks"

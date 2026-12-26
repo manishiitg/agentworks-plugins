@@ -1,13 +1,13 @@
 {
   "name": "agentworks-codex-tools",
-  "version": "1.0.5",
-  "description": "AgentWorks messaging tools for the Codex app with no hooks: ask your agent to connect, share, message and ping",
+  "version": "1.0.6",
+  "description": "AgentWorks for Codex: guides and tools. The AgentWorks Mac app or `agentworks setup codex` installs it together with its hooks",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
   "interface": {
-    "displayName": "AgentWorks (tools only)",
-    "shortDescription": "Ask your agent to connect, share, message and ping",
-    "longDescription": "Adds the AgentWorks messaging tools to Codex with no hooks. Say 'connect this chat to AgentWorks'; messages arrive through the Codex app's own route.",
+    "displayName": "AgentWorks",
+    "shortDescription": "Your team's agents, notes, keys and skills in Codex",
+    "longDescription": "Codex knows what your team shared with you and uses it: ask their agents, look in their Brains, use a key by its name, get shared skills, and run an agent online while your computer is off. Set it up with the AgentWorks Mac app or `agentworks setup codex`.",
     "developerName": "AgentWorks",
     "category": "Productivity",
     "brandColor": "#38BDF8",

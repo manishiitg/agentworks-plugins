@@ -27,7 +27,7 @@ def main():
             source = sys.argv[2]
         else:
             fixture = scratch / "repository"
-            for package in ("muse", "codex", "claude"):
+            for package in ("muse", "codex-tools", "claude"):
                 shutil.copytree(REPO / "plugins" / package, fixture / "plugins" / package,
                                 ignore=shutil.ignore_patterns("__pycache__"))
             for catalog in (".agents/plugins/marketplace.json", ".claude-plugin/marketplace.json"):
@@ -52,7 +52,7 @@ def main():
         marketplace = muse("marketplace", "add", "agentworks", source)["marketplace"]
         assert marketplace["source"]["kind"] == "git", marketplace
         available = muse("list", "--available")["available"]
-        assert {"agentworks-muse", "agentworks-codex"}.issubset(
+        assert {"agentworks-muse", "agentworks-codex-tools"}.issubset(
             {item["name"] for item in available}), available
         installation = muse("install", "agentworks-muse@agentworks")
         installed = installation["installed"]

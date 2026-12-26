@@ -27,16 +27,16 @@ def main():
     codex("marketplace", "add", str(REPO))
     catalog = codex("list", "--available", "--marketplace", "agentworks")
     entries = catalog["installed"] + catalog["available"]
-    assert any(item["name"] == "agentworks-codex" for item in entries), catalog
-    codex("add", "agentworks-codex@agentworks")
+    assert any(item["name"] == "agentworks-codex-tools" for item in entries), catalog
+    codex("add", "agentworks-codex-tools@agentworks")
     catalog = codex("list", "--marketplace", "agentworks")
-    installed = [item for item in catalog["installed"] if item["name"] == "agentworks-codex"]
+    installed = [item for item in catalog["installed"] if item["name"] == "agentworks-codex-tools"]
     assert len(installed) == 1 and installed[0]["installed"], catalog
-    source = REPO / "plugins/codex"
+    source = REPO / "plugins/codex-tools"
     manifest = json.loads((source / ".codex-plugin/plugin.json").read_text())
     assert installed[0]["version"] == manifest["version"], installed
-    cache = Path.home() / ".codex/plugins/cache/agentworks/agentworks-codex" / manifest["version"]
-    # Pin actual unchanged hooks, MCP, skills and assets, not just the catalog row.
+    cache = Path.home() / ".codex/plugins/cache/agentworks/agentworks-codex-tools" / manifest["version"]
+    # Pin actual unchanged MCP, skills and assets, not just the catalog row.
     for path in source.rglob("*"):
         if path.is_file():
             target = cache / path.relative_to(source)

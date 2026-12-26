@@ -46,9 +46,9 @@ after reviewing and restart Muse. Installation alone does not approve hooks or M
 
 The same GitHub repository serves each provider's catalog. Muse reads
 `.agents/plugins/marketplace.json`, which contains separate `agentworks-muse` and
-`agentworks-codex` entries. Install `agentworks-muse` in Muse; the packages use
+`agentworks-codex-tools` entries. Install `agentworks-muse` in Muse; the packages use
 different provider commands. Claude Code reads `.claude-plugin/marketplace.json`
-and uses `agentworks@agentworks`. Existing Codex metadata remains unchanged.
+and uses `agentworks@agentworks`.
 
 To update an older plugin to **0.1.8**, use the refresh/remove/reinstall commands
 below, then inspect its version, approve it and restart Muse before attaching.
