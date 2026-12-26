@@ -1,7 +1,7 @@
 // Opening a chat a teammate gave (#10997). A terminal can't switch chats by itself, so once the copy is on this
 // computer the message box gets the /resume line and the person only presses Enter. The agent asks for the copy with
-// fork_accept; only after that call does this plugin look for the line, for a few answers, because a chat from another
-// app takes longer to get ready than the answer that asked for it.
+// fork_accept; only after that call does this plugin look for the line, for a few answers, because a large
+// chat can take longer to get ready than the answer that asked for it.
 let waiting = 0;
 
 export async function fillGiven($) {

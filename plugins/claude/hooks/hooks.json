@@ -1,6 +1,18 @@
 {
   "modules": ["./main.js"],
   "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "^mcp__plugin_agentworks_agentworks-live__",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "agentworks plugin hook claude",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
     "UserPromptExpansion": [
       {
         "matcher": "^(agentworks|agentworks:connect)$",
