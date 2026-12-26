@@ -1,5 +1,6 @@
 import { maybeAutoOpenOnNewOrg, onChipChange, openTeam, refreshTeam, registerAgentworksCommand } from './team.js';
 import { checkFork } from './fork.js';
+import { fillGiven } from './given.js';
 import { ensureWakeWatcher, retryPendingWakes, stopWakeWatcher } from './wake.js';
 
 // Optional metadata only. Never read or render the native conversation here.
@@ -51,6 +52,7 @@ async function onTurnComplete($, e, next) {
     readStatus($);
     void refreshTeam($); // turn.complete must return before the next queued turn can start
     retryPendingWakes($);
+    void fillGiven($);
     await ensureWakeWatcher($);
   }
   return next(e);
