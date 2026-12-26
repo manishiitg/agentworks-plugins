@@ -16,7 +16,7 @@ agentworks setup codex
 ```
 
 Restart Codex and allow the AgentWorks hooks once: **Settings → Hooks** in the app, `/hooks` in the terminal. Setup never
-allows them for you; until you do, setup and the first AgentWorks answer in a chat say so. New chats then connect privately with your saved AgentWorks sign-in; there is no second sign-in.
+allows them for you; until you do, setup says so. New chats then connect privately with your saved AgentWorks sign-in; there is no second sign-in.
 Say "disconnect this chat" to stop one.
 
 The hooks are five lines `agentworks plugin hook codex` in your own `~/.codex/hooks.json`; setup touches no other line there.
