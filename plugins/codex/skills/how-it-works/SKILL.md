@@ -30,12 +30,12 @@ A project lives in one of two places, and most surprises come from this:
 | Place | Best for | Good to know |
 |---|---|---|
 | **Website** | Online projects, sharing, company settings | Nothing to install. Sign in at your company's AgentWorks address. |
-| **Mac app** (also Windows and Linux) | Projects in folders on your computer | Runs Claude Code, Codex, Cursor, Antigravity and Pi with your own accounts. Sign in to your company's server to get its teams, skills and keys. |
+| **Mac app** (also Windows and Linux) | Projects in folders on your computer | Runs Claude Code, Codex, Grok Build (Cursor), Antigravity and Pi with your own accounts. Sign in to your company's server to get its teams, skills and keys. |
 | **Phone** | Answering, approving, dictating | Open the website on your phone and add it to your home screen for alerts. To reach your computer's projects, turn on **Remote Control** in the app's left menu and scan the code; that computer must be on. |
 | **Claude Code**, in a terminal or Claude Desktop's Code tab | Staying in Claude while working with your team | Needs the AgentWorks plugin. `/agentworks` opens a side pane: who you can ask, your team's work, and shared skills and keys. Pressing a name starts your message; you press Enter. Claude also knows what is shared with you, uses it when it fits, and tells you once when something new arrives. Shared skills arrive by themselves. |
 | **Codex**, app or command line | The same from Codex, all in the chat | Needs the AgentWorks plugin. Allow its hooks once in Codex's settings. Codex has no side pane: ask in the chat instead. |
 | **Claude chat, Cowork, Claude on the web or phone, ChatGPT, Grok** | Asking about your projects from a chat app | **Organization › Vault** has the steps for each app. New messages don't pop up there; ask "what's waiting for me?". |
-| **Cursor, Pi and other AI apps** | Using AgentWorks from the tool you have | Any app that supports MCP can connect with your server's address. |
+| **Grok Build (Cursor), Pi and other AI apps** | Using AgentWorks from the tool you have | Any app that supports MCP can connect with your server's address. |
 | **Slack, WhatsApp, email** | People who never open AgentWorks | They message an agent there and it answers there. |
 
 The Mac app also installs the `agentworks` command. Once you are signed in, it connects your Claude Code and Codex chats by itself. You never need the command to use AgentWorks.
