@@ -3,7 +3,7 @@
   "hooks": {
     "PreToolUse": [
       {
-        "matcher": "^mcp__plugin_agentworks_agentworks-live__",
+        "matcher": "^(mcp__plugin_agentworks_agentworks-live|agentworks-messages)__",
         "hooks": [
           {
             "type": "command",
@@ -13,9 +13,9 @@
         ]
       }
     ],
-    "UserPromptExpansion": [
+    "PostToolUse": [
       {
-        "matcher": "^(agentworks|agentworks:connect)$",
+        "matcher": "run_terminal_command|read_file|search_replace|grep|list_dir|web_search|spawn_subagent|GetDynamicTools|Shell|StrReplace",
         "hooks": [
           {
             "type": "command",
