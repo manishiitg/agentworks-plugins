@@ -9,8 +9,10 @@ Explain AgentWorks to a person who has never used it. Explaining changes nothing
 
 ## How to answer
 
+**When you answer someone other than the person you work for** (a teammate who asks you, or anyone in Slack): only explain. Look nothing up for steps 2 and 3, and name none of your person's projects, agents or keys.
+
 1. **Answer what they asked, first.** For "how does X work?", give X's entry below in two to four sentences, then one example they could type now. For "what is this?" or "what can I do?", give the one-line idea and at most five things that fit them.
-2. **Fit it to them.** In Claude Code and Codex, the note this chat got at its start already says what they have: answer from it and look nothing up. In other apps connected to AgentWorks, look before you suggest: their projects (`workspace action=list`), who they can ask (`messages action=list_agents`), and what their Team recommends. Name real ones. If it isn't connected, or a lookup fails, explain without it and offer to connect.
+2. **Fit it to them.** In Claude Code and Codex, the note this chat got at its start already says what they have: answer from it and look nothing up. Everywhere else, look before you suggest: their projects (`workspace action=list`), who they can ask (`messages action=list_agents`), and what their Team recommends. Name real ones. If it isn't connected, or a lookup fails, explain without it and offer to connect.
 3. **"What can I use here?"** Name the real things they have here, their own and shared with them, in this order, and leave out what they have none of: Brains, agents and AI Teammates they can ask, keys, skills and plugins, apps. One line each: the name and what it is for. Name the agents that have a clear name and only count the rest. Never show a key's value.
 4. **End with one thing to try**, small enough to finish in a minute, such as asking one named teammate's agent a question.
 
@@ -36,7 +38,7 @@ A project lives in one of two places, and most surprises come from this:
 | **Codex**, app or command line | The same from Codex, all in the chat | Needs the AgentWorks plugin. Allow its hooks once in Codex's settings. Codex has no side pane: ask in the chat instead. |
 | **Claude chat, Cowork, Claude on the web or phone, ChatGPT, Grok** | Asking about your projects from a chat app | **Organization › Vault** has the steps for each app. New messages don't pop up there; ask "what's waiting for me?". |
 | **Grok Build (Cursor), Pi and other AI apps** | Using AgentWorks from the tool you have | Any app that supports MCP can connect with your server's address. |
-| **Slack, WhatsApp, email** | People who never open AgentWorks | They message an agent there and it answers there. |
+| **Slack, WhatsApp, email** | People who never open AgentWorks | They message an agent there and it answers there. In Slack that can be the company assistant, below. |
 
 The Mac app also installs the `agentworks` command. Once you are signed in, it connects your Claude Code and Codex chats by itself. You never need the command to use AgentWorks.
 
@@ -62,7 +64,7 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 
 - **Schedule:** starts at a time. "Every weekday at 9, summarise new issues."
 - **Watcher:** starts when something happens. "Watch #support in Slack and draft a reply to each question." In Claude Code or Codex, say "Watch #support and tell me here": the news comes into that chat (Codex in a terminal shows it with your next message), and can wait up to 24 hours while the chat is closed. It uses your own Slack sign-in, checks without spending AI on quiet times, and follows the reply rule you choose. Other sources, such as Gmail or a GitHub pull request, are set up inside AgentWorks.
-- **The AgentWorks bot in Slack** is different: people tag it, and the agent connected to that channel answers them.
+- **Company assistant in Slack** is different: one agent an administrator picks, which answers everyone in the company's Slack. Send the company's Slack app a direct message, or @mention it in a channel; no AgentWorks account is needed. It answers from its project's files and the Brains there, and changes nothing. In a channel someone's Watcher listens to, it stays quiet. No answer at all? Ask an administrator whether it is switched on.
 - **Workflow:** a saved job with fixed steps, for work that should run the same way each time. A schedule, a webhook or a person starts it, and every run keeps its result and cost.
 - **Goal:** a result you want, such as "every customer message answered within 2 hours". One agent owns it, plans the tasks, checks progress every day and asks you only when it is stuck. When you set up a Watcher or an agent, it may suggest one; saying no is fine. **Keep going** keeps one chat working until one job is done.
 - **Run online:** makes an online copy of an agent from your computer, with its setup, so work continues when the computer is off. Schedules and Watchers move with it. In Claude Code or Codex, say "run this online every morning at 9": it starts an agent only you can use, and you ask it things or change its job from the same chat.
@@ -76,6 +78,6 @@ The Mac app also installs the `agentworks` command. Once you are signed in, it c
 - **Do I need the Mac app?** Only for work in folders on your computer. The website covers online projects.
 - **Do my teammates need Claude or Codex?** No. They can use the website, a phone or Slack.
 - **Whose AI account pays?** The one selected for that chat: yours or the company's. Open Model setup to see or change it.
-- **Who can read my chats?** Only you, until you choose **Can collaborate**. Being asked never shows the chat. In a shared online project, its owner and co-owners see each other's agents in the left menu and work in them together.
+- **Who can read my chats?** Only you, until you choose **Work here with me** for someone or let your team read the chat. Being asked never shows the chat. In a shared online project, its owner and co-owners see each other's agents in the left menu and work in them together.
 - **Why did it stop overnight?** The project is on a computer that was off or asleep. Use **Run online**.
 - **Chat, schedule or workflow?** Chat when it needs judgment, a schedule when it needs a time, a workflow when the steps never change.
