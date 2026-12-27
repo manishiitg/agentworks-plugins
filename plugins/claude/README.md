@@ -95,6 +95,10 @@ Joining another company's network stays your own typed command:
 runs and learns the exact session ID from the hook input.
 This is a tool boundary, not OS isolation from shell access to CLI credentials.
 
+In a project, the team's `TEAM_INSTRUCTIONS.md` is kept as a read-only copy in
+`~/.agentworks/team-instructions/` and each chat is told to read it. The plugin allows
+that one read without a question.
+
 Default hooks run without channel launch flags. Unattached hooks make no network
 request and emit nothing. Attached hooks drain a private local bridge socket;
 the bridge holds the server event stream and persists offers before handing them

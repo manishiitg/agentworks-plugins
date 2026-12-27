@@ -11,6 +11,17 @@
             "timeout": 10
           }
         ]
+      },
+      {
+        "matcher": "Read",
+        "hooks": [
+          {
+            "type": "command",
+            "if": "Read(~/.agentworks/team-instructions/**)",
+            "command": "agentworks plugin hook claude",
+            "timeout": 10
+          }
+        ]
       }
     ],
     "PostToolUse": [
