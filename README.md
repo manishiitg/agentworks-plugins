@@ -5,6 +5,18 @@ Plugins that connect Claude Code, Codex, Muse and Pi chats to
 This repository is generated from `plugins/` and the marketplace manifests in
 the main repository on every change; send fixes there, not here.
 
+The plugins need the `agentworks` command. On macOS and Linux this line installs
+it, signs you in and sets up the plugins for the apps you have. Put your
+AgentWorks address, the one you open in your browser, in both places:
+
+```sh
+curl -fsSL 'https://YOUR-SERVER/api/downloads/cli/install-agentworks.sh' | sh -s -- --server 'https://YOUR-SERVER'
+```
+
+The AgentWorks Mac app does the same by itself.
+
+If you have the command already, you can also add a plugin on its own:
+
 ```sh
 claude plugin marketplace add manishiitg/agentworks-plugins
 claude plugin install agentworks@agentworks

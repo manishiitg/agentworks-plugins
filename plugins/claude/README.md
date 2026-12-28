@@ -68,9 +68,15 @@ any trust prompt yourself. Installing or loading this UI does not attach a chat.
 Focused checks: `claude plugin validate plugins/claude` and
 `claude plugin test plugins/claude` from the source checkout.
 
-Install the AgentWorks CLI and sign in with `agentworks login`; it sets up the
-plugin. To set up the plugin on its own, run `agentworks setup claude` in your
-terminal. Review and approve Claude Code's trust prompts, and restart Claude Code
+The plugin needs the `agentworks` command. This line installs it, signs you in and
+sets up the plugin (put your AgentWorks address in both places):
+
+```sh
+curl -fsSL 'https://YOUR-SERVER/api/downloads/cli/install-agentworks.sh' | sh -s -- --server 'https://YOUR-SERVER'
+```
+
+The AgentWorks Mac app does the same by itself. To set up only the plugin, run
+`agentworks setup claude` in your terminal. Review and approve Claude Code's trust prompts, and restart Claude Code
 if it asks. Installing does not connect a chat; asking your agent "connect this
 chat to AgentWorks" does (or run `agentworks attach` in your terminal to pick a
 live chat).
