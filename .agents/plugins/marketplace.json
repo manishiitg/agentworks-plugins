@@ -2,18 +2,6 @@
   "name": "agentworks",
   "plugins": [
     {
-      "name": "agentworks-codex",
-      "source": {
-        "source": "local",
-        "path": "./plugins/codex"
-      },
-      "policy": {
-        "installation": "AVAILABLE",
-        "authentication": "ON_INSTALL"
-      },
-      "category": "Productivity"
-    },
-    {
       "name": "agentworks-codex-tools",
       "source": {
         "source": "local",
@@ -36,6 +24,7 @@
       },
       "policy": {
         "installation": "AVAILABLE",
+        "products": [],
         "authentication": "ON_INSTALL"
       },
       "category": "Productivity"
