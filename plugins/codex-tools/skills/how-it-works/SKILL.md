@@ -1,6 +1,6 @@
 ---
 name: how-it-works
-description: Explains AgentWorks to someone new, in plain words. Use when the person asks what AgentWorks is, what they can do with it, how one of its features works ("What is a Brain?"), "What can I use here?", or which app to use (website, Mac app, phone, Claude, Codex, ChatGPT, Slack).
+description: Explains AgentWorks to someone new, in plain words. Use when the person asks what AgentWorks is, what they can do with it, how to get or install it, how one of its features works ("What is a Brain?"), "What can I use here?", or which app to use (website, Mac app, phone, Claude, Codex, ChatGPT, Slack).
 ---
 
 # How AgentWorks works
@@ -41,6 +41,16 @@ A project lives in one of two places, and most surprises come from this:
 | **Slack, WhatsApp, email** | People who never open AgentWorks | They message an agent there and it answers there. In Slack that can be the company assistant, below. |
 
 The Mac app also installs the `agentworks` command. Once you are signed in, it connects your Claude Code and Codex chats by itself. You never need the command to use AgentWorks.
+
+## How do I get it?
+
+Ask where they want to use it, or give the first two. Say "your company's AgentWorks address"; give the real address only if you know it, and never guess one.
+
+- **On the web:** nothing to install. Open your company's AgentWorks address and sign in. No account there? Ask an administrator.
+- **The Mac app:** on that website, click your name at the bottom left and choose **Get the app**. Copy the command, paste it into Terminal and press Enter; the app opens by itself. No account yet? The same command is on agentworkshq.com/download.
+- **Windows and Linux:** **Get the app** there installs the `agentworks` command for your terminal, not the app. The app for Windows and Linux is a file to download at github.com/manishiitg/agentworks-releases/releases/latest.
+- **Then sign in to your company in the app:** your name at the bottom left › **Connected servers**, paste any link from your company's AgentWorks, and choose **Sign in with browser**. The app then connects Claude Code and Codex on that computer by itself; restart chats that were already open, and in Codex allow the hooks once.
+- **Only in Slack:** nothing to install and nothing to sign in to. Message the company assistant, if your company has one.
 
 ## Working with people and agents
 
