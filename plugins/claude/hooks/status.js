@@ -1,4 +1,4 @@
-import { maybeAutoOpenOnNewOrg, onChipChange, openTeam, refreshTeam, registerAgentworksCommand } from './team.js';
+import { onChipChange, openTeam, refreshTeam, registerAgentworksCommand } from './team.js';
 import { checkFork } from './fork.js';
 import { fillGiven } from './given.js';
 import { ensureWakeWatcher, retryPendingWakes, stopWakeWatcher } from './wake.js';
@@ -34,7 +34,6 @@ async function onSessionStart($, e, next) {
   if (e.agentId === undefined) {
     readStatus($); // never holds up the chat: the chip draws when the answer comes
     await ensureWakeWatcher($);
-    void maybeAutoOpenOnNewOrg($); // reads the server: never holds up the chat's start
   }
   return next(e);
 }

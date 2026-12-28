@@ -23,8 +23,9 @@ access checks as the app. There is nothing else to add and no second sign-in.
 Claude gets a short note about what is shared with you: Brains, agents and AI
 Teammates you can ask, keys by name, and apps. New and reopened chats get it at
 the start. A chat that was already open gets it with your next message. After
-that, a chat hears only what was added or removed. Claude mentions something new
-to you once, not in every chat. The note never contains a key's value.
+that, a chat hears only what was added or removed. Claude uses it
+when your work needs it and doesn't announce newly shared things: ask "What can I use
+here?". The note never contains a key's value.
 
 ## Compact messages
 

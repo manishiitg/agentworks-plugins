@@ -141,17 +141,6 @@ async function unshareSkill($) {
   $.ui.invalidate('ui.render');
 }
 
-// Called at session.start, never awaited there: when a skill or key is shared that this Mac has not seen on this server
-// (tracked by the CLI in native-pane-seen.json), open the side pane once with what was just read.
-export async function maybeAutoOpenOnNewOrg($) {
-  if (open) return;
-  const d = await readPane($, [], 6000);
-  if (open || !d.attached || d.failed) return; // the person opened it meanwhile: that read decides
-  data = d;
-  readAt = Date.now();
-  if (d.new_org_items && !d.chip_hidden) await showPane($); // a person who hid the chip asked for quiet
-}
-
 async function showPane($) {
   if (open) return true;
   try {
