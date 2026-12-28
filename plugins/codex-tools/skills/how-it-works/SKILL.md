@@ -86,6 +86,7 @@ Ask where they want to use it, or give the first two. Say "your company's AgentW
 ## Quick answers
 
 - **Do I need the Mac app?** Only for work in folders on your computer. The website covers online projects.
+- **Can an online project read files on my computer?** Only a folder you allow. In the Mac app its agent asks first, for example for your Downloads folder, and the line at the message box lists the folders with × to remove one. Or drop the file into the chat.
 - **Do my teammates need Claude or Codex?** No. They can use the website, a phone or Slack.
 - **Whose AI account pays?** The one selected for that chat: yours or the company's. Open Model setup to see or change it.
 - **Who can read my chats?** Only you, until you choose **Work here with me** for someone or let your team read the chat. Being asked never shows the chat. In a shared online project, its owner and co-owners see each other's agents in the left menu and work in them together.
