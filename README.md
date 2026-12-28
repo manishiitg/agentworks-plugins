@@ -1,7 +1,7 @@
 # AgentWorks plugins
 
 Plugins that connect Claude Code, Codex, Muse and Pi chats to
-[AgentWorks](https://github.com/manishiitg/agentworks) (AgentBridge messaging).
+[AgentWorks](https://agentworkshq.com) (AgentBridge messaging).
 This repository is generated from `plugins/` and the marketplace manifests in
 the main repository on every change; send fixes there, not here.
 

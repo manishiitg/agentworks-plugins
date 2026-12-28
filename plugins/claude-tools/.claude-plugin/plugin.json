@@ -1,10 +1,10 @@
 {
   "name": "agentworks-tools",
-  "version": "1.0.11",
+  "version": "1.0.12",
   "description": "AgentWorks messaging tools with compact messages and sender labels for Claude Code",
   "author": {
     "name": "AgentWorks"
   },
-  "homepage": "https://github.com/manishiitg/agentworks",
+  "homepage": "https://agentworkshq.com",
   "license": "MIT"
 }
