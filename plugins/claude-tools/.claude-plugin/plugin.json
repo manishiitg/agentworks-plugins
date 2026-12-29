@@ -1,6 +1,6 @@
 {
   "name": "agentworks-tools",
-  "version": "1.0.12",
+  "version": "1.0.14",
   "description": "AgentWorks messaging tools with compact messages and sender labels for Claude Code",
   "author": {
     "name": "AgentWorks"
