@@ -19,7 +19,7 @@ Restart Codex and allow the AgentWorks hooks once: **Settings → Hooks** in the
 allows them for you; until you do, setup says so. New chats then connect privately with your saved AgentWorks sign-in; there is no second sign-in.
 Say "disconnect this chat" to stop one.
 
-The hooks are five lines `agentworks plugin hook codex` in your own `~/.codex/hooks.json`; setup touches no other line there.
+The hooks are six lines `agentworks plugin hook codex` in your own `~/.codex/hooks.json`; setup touches no other line there.
 `agentworks setup codex --no-hooks` installs the tools without them. A separate Codex CLI or Node.js is not needed: setup
 uses the command line inside the Codex app when there is one. A plugin you turned off in
 Codex stays off, with its hooks. Remove the plugin in Codex and the hook lines go with the next chat.
@@ -37,10 +37,14 @@ An older setup added a separate server named `agentworks-server` with its own br
 
 ## Messages
 
-Hooks bring messages at the start of a chat, with your next message and at the end of a turn. A saved chat in the Codex
-app is opened when a message arrives for it. An idle chat in a terminal can't be woken: it shows news with your next
-message. A message counts as delivered when the chat has it, not when the work is done. Undelivered messages stop waiting
+Hooks bring messages at the start of a chat, with your next message and at the end of a turn. A message also
+starts an idle or closed chat by itself, on your Codex account: a saved chat in the Codex app, and a chat in a terminal
+when your Codex has `codex queue --resume`. With an older AgentWorks or Codex, or on Windows, a chat in a terminal shows
+it with your next message. A closed chat that stops at a permission question waits there until you open it. A message counts as delivered when the chat has it, not when the work is done. Undelivered messages stop waiting
 after 24 hours; their history stays.
+
+Your chat answers a colleague who asked it without asking you first, as long as your sharing lets them ask it. Codex still
+asks before a new message to someone, a file or a change to your sharing.
 
 ## Joining a project
 
@@ -49,6 +53,7 @@ the Mac app runs. One chat is in one project at a time.
 
 ## Updates
 
-Codex updates the plugin when it starts; `agentworks setup codex` does it now. Codex doesn't ask about the hooks again:
-their lines stay the same. The older plugin that brought its own hooks is replaced by setup, the Mac app or `agentworks update`.
+Codex updates the plugin when it starts; `agentworks setup codex` does it now. Codex doesn't ask about the hooks again,
+except once for a new one: the hook that lets your chat answer a colleague is new in this version. Until you allow it,
+Codex asks before each answer and everything else works as before. The older plugin that brought its own hooks is replaced by setup, the Mac app or `agentworks update`.
 The plugin doesn't update the `agentworks` command; `agentworks update` or the Mac app does.
