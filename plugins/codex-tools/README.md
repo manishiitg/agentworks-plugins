@@ -43,8 +43,9 @@ when your Codex has `codex queue --resume`. With an older AgentWorks or Codex, o
 it with your next message. A closed chat that stops at a permission question waits there until you open it. A message counts as delivered when the chat has it, not when the work is done. Undelivered messages stop waiting
 after 24 hours; their history stays.
 
-Your chat answers a colleague who asked it without asking you first, as long as your sharing lets them ask it. Codex still
-asks before a new message to someone, a file or a change to your sharing.
+Your chat looks things up in AgentWorks without asking you first, and answers a colleague who asked it, as long as your
+sharing lets them ask it. Codex still asks before a new message to someone, a file, showing a key and every change. If you
+set AgentWorks to always ask in Codex, it always asks.
 
 ## Joining a project
 
@@ -54,6 +55,6 @@ the Mac app runs. One chat is in one project at a time.
 ## Updates
 
 Codex updates the plugin when it starts; `agentworks setup codex` does it now. Codex doesn't ask about the hooks again,
-except once for a new one: the hook that lets your chat answer a colleague is new in this version. Until you allow it,
-Codex asks before each answer and everything else works as before. The older plugin that brought its own hooks is replaced by setup, the Mac app or `agentworks update`.
+except once when one is new or changed: the hook for look-ups and for answers to a colleague is, in this version. Until you
+allow it, Codex asks each time and everything else works as before. The older plugin that brought its own hooks is replaced by setup, the Mac app or `agentworks update`.
 The plugin doesn't update the `agentworks` command; `agentworks update` or the Mac app does.
