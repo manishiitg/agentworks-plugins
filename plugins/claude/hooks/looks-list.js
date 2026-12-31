@@ -17,6 +17,7 @@ export const ACTIONS = [
   ["brain", "company_brain_list", "", true],
   ["brain", "company_brain_targets", "", true],
   ["brain", "repos_list", "", true],
+  ["brain", "search", "", true],
   ["brain", "search_repos", "", true],
   ["costs", "breakdown", "", true],
   ["costs", "detail", "", true],
