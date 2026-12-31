@@ -8,6 +8,7 @@ export function wordsFor(tool, input) {
   let name = String(tool).slice(OURS.length);
   let args = input;
   if (name === 'call_tool') { name = input?.name; args = input?.arguments; }
+  if (String(name).startsWith('vault.')) return ['vault.app', '-']; // a connected app: what it is asked stays here
   let action = args?.action || '-';
   if (name === 'agentworks' && action === 'team_sync') action += '/' + args.team_action;
   const words = [name, action, args?.scope].filter(Boolean).map(String);
@@ -21,7 +22,7 @@ export function registerWords(on) {
       if (words) {
         const result = await $.process.run(['agentworks', 'plugin', 'words', '--', ...words], { timeoutMs: 1500 });
         const line = result.exitCode === 0 ? result.stdout.trim() : '';
-        if (line) $.ui.log(line);
+        if (line && !line.includes('\n')) $.ui.log(line); // more than one line is help text, not our sentence
       }
     } catch { /* the box says what is called */ }
     return next(e);

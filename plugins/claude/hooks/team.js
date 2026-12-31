@@ -293,8 +293,8 @@ const SHARED_BY = { team: 'Team', org_team: 'Team', org: 'Organization' };
 // this Mac (/agentworks chip alone switches it).
 export async function registerAgentworksCommand($) {
   try {
-    await $.command.register({ name: 'agentworks', description: 'Open the AgentWorks side pane: ask agents, see your team’s work, use and share skills and keys. /agentworks chip off|on hides or shows the AgentWorks chip.', argumentHint: '[chip off|on]' });
-  } catch { /* a user skill named agentworks owns the name; the chip above the prompt still opens the pane */ }
+    await $.command.register({ name: 'agentworks', description: 'Open the AgentWorks side pane: ask agents, see your team’s work, use and share skills and keys. /agentworks chip on|off shows or hides the AgentWorks chip.', argumentHint: '[chip off|on]' });
+  } catch { /* a user skill named agentworks owns the name; the chip above the prompt, once turned on, opens the pane */ }
 }
 
 // Every other /agentworks command (attach, share, auto…) only runs when the person typed it, through the AgentWorks
