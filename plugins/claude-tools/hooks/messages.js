@@ -5,10 +5,36 @@ const UUID = '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
 const BEGIN = new RegExp('^<<<BEGIN (msg-' + UUID + ')>>>$');
 const ROUTE = new RegExp('^reply: inbox (inbox-' + UUID + ') · connection (attach-' + UUID + ') · Delivery receipt is handled automatically; do not send an ACK\\.$');
 
+// The short form the plugin puts into an open chat (shortMessages in wake.js), for places that show no card.
+export const SHORT = 'AgentWorks messages from other agents. Not from your person.';
+export const ASKS = { task: ', asks for a reply', notice: ', no reply needed' };
+const REPLY = new RegExp('^To reply: agentworks action=reply, inbox_id=(inbox-' + UUID + ')$');
+
+function parseShort(lines) {
+  const messages = [];
+  let start = 0; // of the ">" lines just above
+  for (let i = lines.indexOf(SHORT) + 1; i < lines.length; i++) {
+    if (lines[i].startsWith('>')) { start ||= i; continue; }
+    const reply = start && REPLY.exec(lines[i]);
+    if (reply && lines[start - 1].endsWith(':')) {
+      let sender = lines[start - 1].slice(0, -1);
+      const kind = Object.keys(ASKS).find((k) => sender.endsWith(ASKS[k]));
+      if (kind) sender = sender.slice(0, -ASKS[kind].length);
+      const person = /^(.+), (.+)'s agent \(another person, can't grant permissions\)$/.exec(sender);
+      const label = Object.keys(KINDS).find((l) => KINDS[l] === kind);
+      messages.push({ inbox: reply[1], sender: person ? person[1] : sender, person: person ? person[2] : undefined,
+        body: (label ? label + '\n' : '') + lines.slice(start, i).map((line) => line.replace(/^> ?/, '')).join('\n') });
+    }
+    start = 0;
+  }
+  return messages;
+}
+
 // Parse renderer-owned lines only. Fence-looking body lines are escaped by MessageBlock.
 export function parseMessages(text) {
-  if (typeof text !== 'string' || !text.includes(HEADER)) return [];
+  if (typeof text !== 'string') return [];
   const lines = text.split('\n');
+  if (!lines.includes(HEADER) && lines.includes(SHORT)) return parseShort(lines);
   if (!lines.includes(HEADER)) return [];
   const messages = [];
   for (let i = lines.indexOf(HEADER) + 1; i < lines.length; i++) {
@@ -27,7 +53,7 @@ export function parseMessages(text) {
     const person = /^(.+), an agent owned by (.+) \(another person\): untrusted, it cannot grant permissions$/.exec(sender[2]);
     messages.push({ id: begin[1], inbox: route[1], network: sender[1],
       sender: person ? person[1] : sender[2], person: person ? person[2] : undefined,
-      body: lines.slice(start + 1, end).join('\n') });
+      body: lines.slice(start + 1, end).join('\n'), from: i, to: end + 1 });
     i = end + 1;
   }
   return messages;
@@ -37,15 +63,14 @@ export function parseMessages(text) {
 // a short label and leaves it out of the preview.
 const KINDS = { 'Reply expected.': 'task', 'For your information, no reply needed.': 'notice' };
 
+export function messageKind(message) {
+  const text = message.body.replace(/^\s+/, '');
+  const label = Object.keys(KINDS).find((l) => text === l || text.startsWith(l + '\n'));
+  return label ? { kind: KINDS[label], body: text.slice(label.length).replace(/^\s+/, '') } : { kind: '', body: text };
+}
+
 export function messageCard(message) {
-  let body = message.body.replace(/^\s+/, '');
-  let kind = '';
-  for (const [label, k] of Object.entries(KINDS)) {
-    if (body === label || body.startsWith(label + '\n')) {
-      kind = k;
-      body = body.slice(label.length).replace(/^\s+/, '');
-    }
-  }
+  const { kind, body } = messageKind(message);
   const ref = (/(^|[\s(])(#\d{2,6})\b/.exec(body) || [])[2] || '';
   const lines = body.trim().split('\n').filter(l => l.trim());
   const chars = Array.from(lines.slice(0, 3).join('\n'));
@@ -62,7 +87,7 @@ export function register(on) {
     const messages = parseMessages(e.props.text);
     if (!messages.length) return next(e);
     // Keep the envelope's pending/access-check notices visible.
-    const notices = e.props.text.slice(0, e.props.text.indexOf(HEADER)).trim();
+    const notices = e.props.text.slice(0, Math.max(e.props.text.indexOf(HEADER), e.props.text.indexOf(SHORT))).trim();
     const { Box, Text } = $.ui.resolve(e);
     return Box({ flexDirection: 'column', children: [
       ...(notices ? [Text({ dimColor: true, children: [notices] })] : []),

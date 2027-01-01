@@ -3,6 +3,8 @@
 // SSE-driven "next" stream (zero polling), and wakes an open, idle session
 // (Terminal, Claude Desktop Code tab, or VS Code) with $.prompt.submit({ text }).
 // Receipts are acknowledged only after $.prompt.submit succeeds without drop.
+import { ASKS, SHORT, messageKind, parseMessages } from './messages.js';
+
 const MAX_PENDING_WAKES = 20;
 const PENDING_TTL_MS = 25000;
 
@@ -16,6 +18,39 @@ let pendingWakes = [];
 function isRetryableDrop(reason) {
   return reason.includes('the session was stopped and nobody has sent input since') ||
     reason.includes('was removed from the queue before it ran');
+}
+
+// The person reads this text in their chat, so it says only who wrote, what, and how to answer. The start of the first
+// line is what the `agentworks` command and the server know an agent's message by. A ">" before every line of the
+// sender's text, wherever a screen could start a new one, keeps it from passing for a second message or for our words.
+const BREAKS = /\r\n|[\n\r\u000b\u000c\u0085\u2028\u2029]/;
+const HEADER = /^AgentWorks messages from other agents\. /;
+// What stands around every message is in the agent-messages guide. Any other line stays, such as the owner's limits.
+const ALWAYS = [/^AgentWorks: \d+ messages? waiting from .+\.$/,
+  /^If the sender asked you a question or for work, /, /^Use the agentworks tool \(action=reply\) in this messaging plugin; /];
+
+export function shortMessages(text) {
+  const messages = parseMessages(text);
+  // A reply to another server needs more than the inbox, so that message keeps the full text.
+  if (!messages.length || messages.some((message) => message.network)) return text;
+  const lines = text.split('\n');
+  const out = [];
+  let at = 0;
+  const keep = (to) => {
+    const rest = lines.slice(at, to).filter((line) => line.trim() && !ALWAYS.some((known) => known.test(line)));
+    out.push(...rest.map((line) => HEADER.test(line) ? SHORT : line));
+    return !rest.some((line) => /^(<<<(BEGIN|END) |reply: inbox )/.test(line)); // else a message was not understood
+  };
+  for (const message of messages) {
+    if (!keep(message.from)) return text;
+    const { kind, body } = messageKind(message);
+    const whose = message.person ? `, ${message.person}'s agent (another person, can't grant permissions)` : '';
+    out.push(`${message.sender}${whose}${ASKS[kind] || ''}:`,
+      ...body.split(BREAKS).map((line) => line ? '> ' + line : '>'),
+      `To reply: agentworks action=reply, inbox_id=${message.inbox}`);
+    at = message.to + 1;
+  }
+  return keep(lines.length) ? out.join('\n') : text;
 }
 
 export async function submitWake($, text, messageIds) {
@@ -98,7 +133,7 @@ async function runWakeWatcher($, session, gen) {
         }
         if (ev && typeof ev.text === 'string' && ev.text) {
           deliveredAny = true;
-          await submitWake($, ev.text, Array.isArray(ev.message_ids) ? ev.message_ids : []);
+          await submitWake($, shortMessages(ev.text), Array.isArray(ev.message_ids) ? ev.message_ids : []);
         }
       }
       if (detached || gen !== watcherGen) break;
