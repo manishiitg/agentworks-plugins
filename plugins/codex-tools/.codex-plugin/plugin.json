@@ -1,6 +1,6 @@
 {
   "name": "agentworks-codex-tools",
-  "version": "1.0.70",
+  "version": "1.0.71",
   "description": "AgentWorks for Codex: guides and tools. The AgentWorks Mac app or `agentworks setup codex` installs it together with its hooks",
   "skills": "./skills/",
   "mcpServers": "./.mcp.json",
