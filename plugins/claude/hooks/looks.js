@@ -8,7 +8,7 @@ const TOOLS = {
   catch_up: true, search_work: true, read_chat: true, workspace_map: true, read_artifact: true,
   workflow: ['list', 'get', 'outline'], rooms: ['read'],
 };
-const CHAT = ['status', 'peers', 'agent_status', 'read'];
+const CHAT = ['status', 'peers', 'agent_status', 'read', 'continue'];
 const TEAM = ['forks', 'people', 'activity', 'asks', 'work_brief'];
 
 export function onlyLooks(tool, input) {
