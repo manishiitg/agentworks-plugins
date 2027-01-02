@@ -104,6 +104,7 @@ export class Delivery {
     this.bridge = bridge;
     this.pending = new Map();
     this.generation = 0;
+    this.activity = 'idle';
   }
 
   stop() {
@@ -173,6 +174,14 @@ export class Delivery {
     }
   }
 
+  // The helper keeps messages while Pi works, and hands them over when the turn ends.
+  working(busy) {
+    this.activity = busy ? 'busy' : 'idle';
+    if (!this.attachment) return;
+    this.bridge.call({ action: 'status', session_id: this.session, attachment_id: this.attachment.attachment_id,
+      host_key: this.host, activity: this.activity }).catch(() => { /* The next request says it too. */ });
+  }
+
   validAttachment(a) {
     return a?.provider === 'pi' && a.native_session_id === this.session &&
       typeof a.attachment_id === 'string' && a.attachment_id.length > 0;
@@ -204,7 +213,7 @@ export class Delivery {
         await recovery.save([...this.pending.keys()]); // Durable before bridge release.
         if (!this.current(generation)) return;
         const result = await this.bridge.call({ action: 'next', session_id: this.session,
-          attachment_id: this.attachment.attachment_id, host_key: this.host, transport }, { signal, timeout: 28000 });
+          attachment_id: this.attachment.attachment_id, host_key: this.host, transport, activity: this.activity }, { signal, timeout: 28000 });
         if (!this.current(generation)) return;
         if (!result.attached || !this.validAttachment(result.attachment) ||
             result.attachment.attachment_id !== this.attachment.attachment_id) { this.leaseChanged(); return; }
@@ -374,12 +383,24 @@ export class Delivery {
     });
   }
 
-  async control(action, extra = {}) {
+  async rooms(args) {
+    let result;
+    try { result = await this.control('rooms', { arguments: args }, 30000); }
+    catch (error) {
+      if (error.message !== 'AgentWorks local bridge refused the request') throw error;
+      throw new Error('AgentWorks on this computer could not reach the rooms. It may need an update or a sign-in: run agentworks update, then agentworks login if it still fails.');
+    }
+    const text = (result?.content || []).filter(part => part.type === 'text').map(part => part.text).join('\n');
+    if (result?.isError) throw new Error(text || 'AgentWorks refused this.');
+    return text;
+  }
+
+  async control(action, extra = {}, timeout = undefined) {
     const generation = this.generation;
     if (!this.current(generation)) throw new Error('This exact Pi session is not attached. Only the person can type /agentworks attach.');
     return this.serialize(generation, async () => {
       const result = await this.bridge.call({ ...extra, action, session_id: this.session, host_key: this.host,
-        attachment_id: this.attachment.attachment_id }, { signal: this.controller.signal });
+        attachment_id: this.attachment.attachment_id }, { signal: this.controller.signal, timeout });
       if (!this.current(generation)) throw new Error('AgentWorks attachment is no longer active');
       if (action !== 'detach' && (!result.attached || result.attachment?.attachment_id !== this.attachment.attachment_id)) {
         this.leaseChanged(); throw new Error('AgentWorks attachment is no longer active');

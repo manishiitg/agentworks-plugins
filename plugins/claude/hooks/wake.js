@@ -63,11 +63,14 @@ async function submit($, text) {
   }
 }
 
+// Saves the receipts. Returns the messages the server refused: taken back while they waited here, as by Stop in a room, or
+// from a sender who may not write any more. One it refused by mistake has no receipt, so it comes again.
 async function acknowledge($, messageIds) {
-  if (!messageIds.length) return;
+  if (!messageIds.length) return [];
   try {
-    await $.process.run(['agentworks', 'plugin', 'ack', 'claude', ...messageIds], { timeoutMs: 5000 });
-  } catch { /* Receipt retry falls back to bridge/hook boundaries. */ }
+    const result = await $.process.run(['agentworks', 'plugin', 'ack', 'claude', ...messageIds], { timeoutMs: 5000 });
+    return JSON.parse(result.stdout.trim() || '{}').refused ?? [];
+  } catch { return []; /* Receipt retry falls back to bridge/hook boundaries. */ }
 }
 
 // A message that comes in while Claude works waits here until the turn ends. In Claude's own queue it would start one
@@ -97,11 +100,12 @@ export function noteRead(e, answer) {
   while (read.size > 500) read.delete(read.values().next().value);
 }
 
-// The part of a delivery Claude has not read yet; '' when it read everything.
-export function unreadPart({ text, messageIds }) {
-  if (!messageIds.some((id) => read.has(id))) return text;
-  if (messageIds.every((id) => read.has(id))) return '';
-  const known = parseMessages(text).filter((message) => read.has(message.id));
+// The part of a delivery Claude still has to get; '' when it read everything or the rest was refused.
+export function unreadPart({ text, messageIds, refused = [] }) {
+  const out = (id) => read.has(id) || refused.includes(id);
+  if (!messageIds.some(out)) return text;
+  if (messageIds.every(out)) return '';
+  const known = parseMessages(text).filter((message) => out(message.id));
   return text.split('\n').filter((_, i) => !known.some((message) => i >= message.from && i <= message.to)).join('\n');
 }
 
@@ -118,7 +122,8 @@ export async function deliver($, text, messageIds) {
 async function saveReceipts($, items) {
   const open = items.filter((item) => !item.saved);
   for (const item of open) item.saved = true;
-  await acknowledge($, open.flatMap((item) => item.messageIds));
+  const refused = await acknowledge($, open.flatMap((item) => item.messageIds));
+  for (const item of open) item.refused = refused;
 }
 
 // Everything Claude has not read, as one text.

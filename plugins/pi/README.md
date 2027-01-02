@@ -72,8 +72,9 @@ are not evidence of person input. Socket peer identity must still match Pi.
 Windows needs a supported shared IPC adapter; unsupported startup fails closed.
 
 Attached input uses `sendUserMessage` with `deliverAs: 'followUp'` and
-`expandPromptTemplates: false`. Busy sessions use Pi's own queue after tool work;
-idle sessions start a native turn. The person's unsent draft stays intact.
+`expandPromptTemplates: false`. While Pi works the local helper keeps new messages
+and hands them over when the turn ends, so a Stop in a room still drops them; an
+idle session starts a native turn. The person's unsent draft stays intact.
 Each complete frame contains a random marker, sender, message ID and original
 inbox. Wrapped or merged batches retain local evidence only when the whole frame
 matches its digest. A surviving marker with altered text proves nothing.
@@ -86,7 +87,8 @@ Stored, offered, native display and receiver admission are distinct. A native
 `message_start` only records intact-frame evidence. It never sends an admission
 receipt. The receiving agent explicitly uses the registered schemas:
 
-The extension registers one tool, `agentworks`, whose `action` argument picks the operation:
+The extension registers the tool `rooms`, which joins this chat to a room in AgentWorks and reads or writes there; the
+server decides what it may do. Everything else is the tool `agentworks`, whose `action` argument picks the operation:
 
 - `action: "ack"` (`message_id`, `delivery`): delivered once received. This does not mean the requested work is finished.
 - `action: "reply"` (`message_id`, `message`, `submission_id`): optional reply in

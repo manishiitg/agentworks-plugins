@@ -54,9 +54,12 @@ def main(event):
     if event == "Stop" and payload.get("stop_hook_active"):
         return
     prompt = payload.get("prompt")
-    control = event == "UserPromptSubmit" and isinstance(prompt, str) and any(
-        prompt == command or prompt.startswith(command + " ")
-        for command in ("/agentworks", "/agentworks-muse:agentworks")
+    # Once the plugin is approved, Muse gives the text of commands/agentworks.md instead of the typed command.
+    control = event == "UserPromptSubmit" and isinstance(prompt, str) and (
+        prompt.lstrip().startswith("The person requested `/agentworks ") or any(
+            prompt == command or prompt.startswith(command + " ")
+            for command in ("/agentworks", "/agentworks-muse:agentworks")
+        )
     )
     started = time.monotonic()
     record_outcome(event, session, started, "cli_started")

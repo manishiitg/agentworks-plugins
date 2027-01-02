@@ -184,6 +184,7 @@ const SKILL_KINDS = ['skill', 'plugin', 'command'];
 
 export function teamSections(d) {
   if (!d || d.failed) return { down: true, notice: ['Couldn’t reach the AgentWorks app.', 'Your chat keeps working. Open the AgentWorks app on this Mac, then try again.'] };
+  if (d.no_server) return { notice: ['Nothing to show yet.', 'People, agents and keys come from an AgentWorks server. Say “connect AgentWorks” in the chat to set one up.'] };
   if (!d.attached) return { notice: ['This chat isn’t connected to AgentWorks.', 'Ask your agent to connect this chat to AgentWorks. Then the people and agents in your project show here.'] };
   const aiTeammates = (d.ai_teammates || []).map(a => ({
     id: String(a.id || ''), mine: !!a.mine, name: clean(a.name, 60), person: clean(a.person, 40), online: a.online !== false,

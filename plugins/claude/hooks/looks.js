@@ -6,7 +6,7 @@ import { OURS } from './words.js';
 
 const TOOLS = {
   catch_up: true, search_work: true, read_chat: true, workspace_map: true, read_artifact: true,
-  workflow: ['list', 'get', 'outline'],
+  workflow: ['list', 'get', 'outline'], rooms: ['read'],
 };
 const CHAT = ['status', 'peers', 'agent_status', 'read'];
 const TEAM = ['forks', 'people', 'activity', 'asks', 'work_brief'];
