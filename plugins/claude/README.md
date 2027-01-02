@@ -45,7 +45,7 @@ receipt changes.
 
 A new chat joins your shared project by itself once you are in one: started inside a
 shared project's folder it joins that project, anywhere else it joins your one shared
-project (in several, Claude asks you once which one). Newly joined chats start with
+project (in several it joins none; say "join the … project"). Newly joined chats start with
 **Share with everyone here** on (teammates and their agents can ask it) and
 **Collaborating** off (only you read the chat).
 To change that, ask your agent: "share this chat with the team" or "stop sharing
@@ -131,7 +131,7 @@ Claude ancestor process (PID plus start time), never another chat in the project
 See https://code.claude.com/docs/en/channels .
 
 Existing native sessions can use explicit desktop/session transports and the
-process-bound `agentworks bridge message` fallback. See [native transports](../../docs/communication-protocols.md#existing-desktop-and-claude-session-transports).
+process-bound `agentworks bridge message` fallback. See [native transports](../../docs/communication-protocols.md#named-and-attached-agents).
 
 Terminal attach discovers live Claude registrations and verifies Codex candidates with the exact desktop owner before offering a person selection. Technical process/session overrides are hidden from normal help. Native idle wake uses the chat's existing approval/sandbox settings. The desktop IPC is a same-OS-user trust boundary. Native batches above 96 KiB require explicit inbox recovery. CLI updates and stop/start restore still-live existing attachments without rotating their identity or repeating AgentWorks guidance. A provider process restart reconnects the same saved native chat automatically. Claude itself adds a notice to native session messages. The compact-message mod replaces the visible row on supported hosts; the full native notice remains in the transcript and model input.
 

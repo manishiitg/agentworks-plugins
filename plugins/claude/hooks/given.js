@@ -1,3 +1,5 @@
+import { noteRead } from './wake.js';
+
 // Opening a chat a teammate gave (#10997). The agent asks for the copy with fork_accept. When its answer is done and the
 // copy is on this computer, Claude Code opens it by itself. A later turn may be about something else, and an older Claude
 // Code can't switch: then the message box gets the /resume line and the person presses Enter. Only after fork_accept does
@@ -27,6 +29,8 @@ async function switched($, id) {
 export function registerGiven(on) {
   on('tool.call', async ($, e, next) => {
     if (e.team_action === 'fork_accept') waiting = answers;
-    return next(e);
+    const answer = await next(e);
+    noteRead(e, answer);
+    return answer;
   });
 }

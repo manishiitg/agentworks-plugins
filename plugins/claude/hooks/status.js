@@ -1,7 +1,7 @@
 import { onChipChange, openTeam, refreshTeam, registerAgentworksCommand } from './team.js';
 import { checkFork } from './fork.js';
 import { openGiven } from './given.js';
-import { ensureWakeWatcher, retryPendingWakes, stopWakeWatcher } from './wake.js';
+import { ensureWakeWatcher, retryPendingWakes, stopWakeWatcher, turnEnded, turnStarted } from './wake.js';
 
 // Optional metadata only. Never read or render the native conversation here.
 // Anthropic mods: session/turn lifecycle + AbovePrompt, no interval or render I/O.
@@ -40,6 +40,7 @@ async function onSessionStart($, e, next) {
 
 async function onTurnStart($, e, next) {
   if (e.agentId === undefined) {
+    turnStarted();
     readStatus($);
     await ensureWakeWatcher($);
   }
@@ -51,6 +52,7 @@ async function onTurnComplete($, e, next) {
     readStatus($);
     void refreshTeam($); // turn.complete must return before the next queued turn can start
     retryPendingWakes($);
+    void turnEnded($).catch(() => {}); // not awaited, for the same reason
     void openGiven($);
     await ensureWakeWatcher($);
   }

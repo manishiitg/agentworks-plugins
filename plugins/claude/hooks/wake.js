@@ -4,6 +4,7 @@
 // (Terminal, Claude Desktop Code tab, or VS Code) with $.prompt.submit({ text }).
 // Receipts are acknowledged only after $.prompt.submit succeeds without drop.
 import { ASKS, SHORT, messageKind, parseMessages } from './messages.js';
+import { OURS } from './words.js';
 
 const MAX_PENDING_WAKES = 20;
 const PENDING_TTL_MS = 25000;
@@ -53,14 +54,119 @@ export function shortMessages(text) {
   return keep(lines.length) ? out.join('\n') : text;
 }
 
-export async function submitWake($, text, messageIds) {
-  let reason = '';
+async function submit($, text) {
   try {
     const result = await $.prompt.submit({ text });
-    reason = result && typeof result.drop === 'string' ? result.drop : '';
+    return result && typeof result.drop === 'string' ? result.drop : '';
   } catch (error) {
-    reason = String(error && error.message ? error.message : error);
+    return String(error && error.message ? error.message : error);
   }
+}
+
+async function acknowledge($, messageIds) {
+  if (!messageIds.length) return;
+  try {
+    await $.process.run(['agentworks', 'plugin', 'ack', 'claude', ...messageIds], { timeoutMs: 5000 });
+  } catch { /* Receipt retry falls back to bridge/hook boundaries. */ }
+}
+
+// A message that comes in while Claude works waits here until the turn ends. In Claude's own queue it would start one
+// more turn even after Claude read it with our tool in this turn. Its receipt is saved only when the turn ends, so a chat
+// that is closed before that gets it again.
+const GUARD_MS = 30000; // as long as the bridge keeps a message it gave us away from our command's hooks
+let working = false;
+let held = [];
+const read = new Set(); // message IDs Claude got from our tool
+
+export function turnStarted() { working = true; }
+
+// Only messages a read gave Claude count, never an ID that stands in someone's text. A very long answer is saved to a file
+// instead of shown, so it doesn't count. Nor does a helper's read: this chat doesn't see it.
+export function noteRead(e, answer) {
+  const args = e.arguments && typeof e.arguments === 'object' ? e.arguments : e;
+  if (e.agentId !== undefined || !String(e.tool).startsWith(OURS) || args.action !== 'read' || !answer || answer.deny !== undefined || answer.isError) return;
+  const result = answer.result?.content ?? answer.result;
+  for (const block of Array.isArray(result) ? result : [result]) {
+    const text = typeof block === 'string' ? block : block?.text;
+    if (typeof text !== 'string' || text.length > 40000) continue;
+    let page;
+    try { page = JSON.parse(text); } catch { continue; }
+    const messages = page?.result?.messages ?? page?.messages;
+    if (Array.isArray(messages)) for (const message of messages) if (message?.message_id) read.add(message.message_id);
+  }
+  while (read.size > 500) read.delete(read.values().next().value);
+}
+
+// The part of a delivery Claude has not read yet; '' when it read everything.
+export function unreadPart({ text, messageIds }) {
+  if (!messageIds.some((id) => read.has(id))) return text;
+  if (messageIds.every((id) => read.has(id))) return '';
+  const known = parseMessages(text).filter((message) => read.has(message.id));
+  return text.split('\n').filter((_, i) => !known.some((message) => i >= message.from && i <= message.to)).join('\n');
+}
+
+export async function deliver($, text, messageIds) {
+  if (working && messageIds.length && held.length < MAX_PENDING_WAKES) {
+    held.push({ text, messageIds, session: watcherSession, since: Date.now(), saved: false });
+    return;
+  }
+  const rest = unreadPart({ text, messageIds });
+  if (!rest) return acknowledge($, messageIds);
+  await submitWake($, shortMessages(rest), messageIds);
+}
+
+async function saveReceipts($, items) {
+  const open = items.filter((item) => !item.saved);
+  for (const item of open) item.saved = true;
+  await acknowledge($, open.flatMap((item) => item.messageIds));
+}
+
+// Everything Claude has not read, as one text.
+function unreadText(items) {
+  let headed = false;
+  return items.map(unreadPart).filter(Boolean).map((part) => {
+    const text = shortMessages(part);
+    if (!text.startsWith(SHORT + '\n')) return text;
+    const rest = headed ? text.slice(SHORT.length + 1) : text;
+    headed = true;
+    return rest;
+  }).join('\n');
+}
+
+const heldHere = (session) => held.filter((item) => item.session === session);
+
+// All in one prompt: their receipts are saved by now, so none may wait for a later turn. What Claude Code refuses, as after
+// a stop, stays for the end of the next turn.
+export async function turnEnded($) {
+  working = false;
+  const items = heldHere(await $.session.id());
+  if (!items.length) return;
+  held = held.filter((item) => !items.includes(item));
+  const text = unreadText(items);
+  if (text && await submit($, text)) held.unshift(...items);
+  else await saveReceipts($, items);
+}
+
+export function registerWake(on) {
+  on('classic.Stop', async ($, e, next) => {
+    const items = heldHere(watcherSession);
+    await saveReceipts($, items); // our command's Stop hook brings what has no receipt yet
+    const answer = await next(e);
+    if (!answer?.block) return answer; // turnEnded brings them
+    // Another hook keeps the turn going, a goal for example. They come here, or they would wait until that is over.
+    held = held.filter((item) => !items.includes(item));
+    const text = unreadText(items);
+    return text ? { ...answer, block: answer.block + '\n\n' + text } : answer;
+  });
+  // After a stop: once the bridge lets go of a message, our command's hook brings it along with what the person types.
+  on('classic.UserPromptSubmit', ($, e, next) => {
+    held = held.filter((item) => item.saved || Date.now() - item.since < GUARD_MS);
+    return next(e);
+  });
+}
+
+export async function submitWake($, text, messageIds) {
+  const reason = await submit($, text);
   if (isRetryableDrop(reason)) {
     if (pendingWakes.length < MAX_PENDING_WAKES) {
       pendingWakes.push({ text, messageIds: Array.isArray(messageIds) ? messageIds : [], droppedAt: Date.now() });
@@ -68,11 +174,7 @@ export async function submitWake($, text, messageIds) {
     return false;
   }
   if (reason) return false;
-  if (Array.isArray(messageIds) && messageIds.length > 0) {
-    try {
-      await $.process.run(['agentworks', 'plugin', 'ack', 'claude', ...messageIds], { timeoutMs: 5000 });
-    } catch { /* Receipt retry falls back to bridge/hook boundaries. */ }
-  }
+  await acknowledge($, Array.isArray(messageIds) ? messageIds : []);
   return true;
 }
 
@@ -133,7 +235,7 @@ async function runWakeWatcher($, session, gen) {
         }
         if (ev && typeof ev.text === 'string' && ev.text) {
           deliveredAny = true;
-          await submitWake($, shortMessages(ev.text), Array.isArray(ev.message_ids) ? ev.message_ids : []);
+          await deliver($, ev.text, Array.isArray(ev.message_ids) ? ev.message_ids : []);
         }
       }
       if (detached || gen !== watcherGen) break;
